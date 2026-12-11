@@ -177,8 +177,7 @@ public sealed class InboundService : IInboundService
             await _db.ServiceCharges.AnyAsync(x => x.ShipmentId == e.ShipmentId, ct) ||
             await _db.CargoDocuments.AnyAsync(x => x.ShipmentId == e.ShipmentId, ct))
             throw new InvalidOperationException("Không thể xóa vận đơn sau khi lô hàng đã phát sinh nghiệp vụ nhập kho hoặc nghiệp vụ liên quan.");
-        _db.BillOfLadings.Remove(e); await _db.SaveChangesAsync(ct); return true;
-    }
+        _db.BillOfLadings.Remove(e); await _db.SaveChangesAsync(ct); return true;    }
 
     public async Task<IReadOnlyList<InboundReceiptDto>> GetReceiptsAsync(Guid? shipmentId, CancellationToken ct)
     {
@@ -207,6 +206,7 @@ public sealed class InboundService : IInboundService
             : await _db.Cargoes.AsNoTracking()
                 .Where(x => receiptCargoIds.Contains(x.Id) && x.ShipmentId == receipt.ShipmentId)
                 .OrderBy(x => x.CargoCode).ToListAsync(ct);
+        var inspectionIds = inspections.Select(x => x.Id).Distinct().ToArray();
         var discrepancies = inspectionIds.Length == 0
             ? new List<(Guid InspectionId, string Status, string Code, DateTime CreatedAt)>()
             : (await _db.CargoDiscrepancies.AsNoTracking()
@@ -357,8 +357,7 @@ public sealed class InboundService : IInboundService
                 ?? throw new InvalidOperationException("Vị trí lưu trữ không tồn tại hoặc đã ngừng hoạt động.");
             if (await _db.CargoHolds.AnyAsync(x => x.CargoId == line.CargoId && x.Status == "Active", ct))
                 throw new InvalidOperationException($"Hàng hóa {cargo.CargoCode} đang bị giữ, không thể nhập vào vị trí lưu trữ.");
-            var locationHasPendingCount = await (
-                from detail in _db.InventoryCountDetails
+            var locationHasPendingCount = await (                from detail in _db.InventoryCountDetails
                 join count in _db.InventoryCounts on detail.InventoryCountId equals count.Id
                 where detail.LocationId == line.LocationId && count.Status == "Pending"
                 select detail.Id).AnyAsync(ct);
@@ -537,8 +536,7 @@ public sealed class InboundService : IInboundService
     public async Task<CargoDto> CreateCargoAsync(CreateCargoRequest r, CancellationToken ct)
     {
         ValidateCode(r.CargoCode);
-        ValidateCargo(r.CargoName, r.Quantity, r.Unit, r.GrossWeight, r.Volume);
-        if (!await _db.Shipments.AnyAsync(x => x.Id == r.ShipmentId && _db.Customers.Any(c => c.Id == x.CustomerId && c.IsActive), ct))
+        ValidateCargo(r.CargoName, r.Quantity, r.Unit, r.GrossWeight, r.Volume);        if (!await _db.Shipments.AnyAsync(x => x.Id == r.ShipmentId && _db.Customers.Any(c => c.Id == x.CustomerId && c.IsActive), ct))
             throw new InvalidOperationException("Lô hàng không tồn tại hoặc khách hàng đã ngừng hoạt động.");
         var code = r.CargoCode.Trim();
         if (await _db.Cargoes.AnyAsync(x => x.CargoCode == code, ct))
