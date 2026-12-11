@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { App as AntApp, Avatar, Button, Card, Col, ConfigProvider, Form, Input, Layout, Menu, Progress, Row, Space, Statistic, Table, Tag, Typography } from 'antd'
-import { AppstoreOutlined, BarChartOutlined, BellOutlined, BoxPlotOutlined, CreditCardOutlined, DashboardOutlined, FileProtectOutlined, LogoutOutlined, MenuFoldOutlined, MenuUnfoldOutlined, SearchOutlined, SettingOutlined, TruckOutlined, UserOutlined, WarehouseOutlined } from '@ant-design/icons'
+import { AppstoreOutlined, BarChartOutlined, BellOutlined, BoxPlotOutlined, CreditCardOutlined, DashboardOutlined, FileProtectOutlined, LogoutOutlined, MenuFoldOutlined, MenuUnfoldOutlined, SearchOutlined, SettingOutlined, TruckOutlined, UserOutlined, HomeOutlined } from '@ant-design/icons'
 import axios from 'axios'
 import type { ColumnsType } from 'antd/es/table'
 import MasterDataPage from './modules/master-data/MasterDataPage'
@@ -16,7 +16,7 @@ type RowData = { id: string; code?: string; name?: string; status?: string; quan
 
 const menuItems = [
   { key: 'dashboard', icon: <DashboardOutlined />, label: 'Tổng quan' },
-  { key: 'master', icon: <WarehouseOutlined />, label: 'Danh mục kho' },
+  { key: 'master', icon: <HomeOutlined />, label: 'Danh mục kho' },
   { key: 'inbound', icon: <BoxPlotOutlined />, label: 'Nhập hàng' },
   { key: 'inventory', icon: <AppstoreOutlined />, label: 'Tồn kho' },
   { key: 'inspection', icon: <FileProtectOutlined />, label: 'Kiểm tra hàng' },
