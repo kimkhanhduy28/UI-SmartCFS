@@ -129,6 +129,8 @@ public sealed class MasterDataService : IMasterDataService
         if (e is null) return null;
         if (!await _db.Warehouses.AnyAsync(x => x.Id == r.WarehouseId && (!r.IsActive || x.IsActive), ct))
             throw new InvalidOperationException("Không thể kích hoạt khu vực trong kho đã ngừng hoạt động.");
+        if (e.WarehouseId != r.WarehouseId && await _db.WarehouseLocations.AnyAsync(x => x.ZoneId == id, ct))
+            throw new InvalidOperationException("Không thể chuyển khu vực sang kho khác khi đã có vị trí; hãy tạo khu vực mới.");
         var code = r.ZoneCode.Trim();
         if (await _db.WarehouseZones.AnyAsync(x => x.Id != id && x.WarehouseId == r.WarehouseId && x.ZoneCode == code, ct))
             throw new InvalidOperationException("Mã khu vực đã tồn tại trong kho.");
