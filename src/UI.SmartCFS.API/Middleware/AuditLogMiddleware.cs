@@ -9,7 +9,7 @@ public sealed class AuditLogMiddleware
     private readonly RequestDelegate _next;
     public AuditLogMiddleware(RequestDelegate next)=>_next=next;
 
-    public async Task InvokeAsync(HttpContext context,AppDbContext db)
+    public async Task InvokeAsync(HttpContext context,IServiceScopeFactory scopeFactory)
     {
         var method=context.Request.Method;
         var shouldLog=HttpMethods.IsPost(method)||HttpMethods.IsPut(method)||HttpMethods.IsPatch(method)||HttpMethods.IsDelete(method);
@@ -19,6 +19,8 @@ public sealed class AuditLogMiddleware
         {
             try
             {
+                await using var scope=scopeFactory.CreateAsyncScope();
+                var db=scope.ServiceProvider.GetRequiredService<AppDbContext>();
                 Guid? userId=Guid.TryParse(context.User.FindFirstValue(ClaimTypes.NameIdentifier),out var id)?id:null;
                 var segments=context.Request.Path.Value?.Split('/',StringSplitOptions.RemoveEmptyEntries)??[];
                 var entityName=segments.Length>1?segments[1]:"Unknown";
