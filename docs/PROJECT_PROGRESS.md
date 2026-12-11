@@ -2,7 +2,7 @@
 
 > Updated: 2026-12-11  
 > Branch: `feature/identity-auth`  
-> Overall source-code progress estimate: **48%** (not an acceptance or production-readiness score).
+> Overall source-code progress estimate: **52%** (not an acceptance or production-readiness score).
 
 ## How the percentage is estimated
 
@@ -11,7 +11,7 @@ The estimate is a planning indicator based on visible implementation breadth. A 
 | Workstream | Current state | Next acceptance evidence |
 |---|---|---|
 | Repository and architecture | Base solution and modular structure present | Clean restore/build |
-| Identity and access | Authentication and role/permission foundations present | Login, authorization and negative permission tests |
+| Identity and access | Login foundation plus user administration, account status, role assignment and role-permission UI connected to ADMIN-only APIs | Verify all role/permission boundaries and last-admin protection with authorization tests |
 | Master data | Frontend page and API integration present | CRUD integration tests and validation |
 | Inbound | Shipment/container/BOL/receipt/cargo screens; receipt putaway API added | Verify DTO mapping, transactional putaway and duplicate prevention |
 | Inventory | Balance/movement/count UI and warehouse capacity report present; serializable movement/count transactions, pending-count stock freeze, approval adjustments, reserved-stock guard, per-warehouse totals and per-location weight/volume utilization estimates implemented | Verify full UI/API workflows, concurrency behavior and stock invariants with integration tests |
@@ -21,7 +21,7 @@ The estimate is a planning indicator based on visible implementation breadth. A 
 | Billing | Frontend workspaces for service types, rates, charges, invoices and payments connected to backend APIs | Validate pricing/tax rules, invoice lifecycle and payment reconciliation with integration tests |
 | AI | Frontend request/result/alert management connected to lifecycle APIs; no inference integration | Connect local/provider model inference, evaluate outputs and add safety/quality gates |
 | Audit and reports | Audit foundation present; warehouse stock/capacity report connected, broader operational reports pending | Audit coverage and operational report validation |
-| Quality and delivery | Latest CI run for commit 4e1b82d completed successfully (frontend and backend build jobs); new documents/billing/AI UI changes are awaiting their own CI run; integration tests and security review pending | Green CI on current HEAD, integration tests, security review |
+| Quality and delivery | Earlier CI for commit 4e1b82d passed frontend and backend builds; later Documents/Billing/AI/Identity UI commits are undergoing fresh CI; integration tests and security review pending | Green CI on current HEAD, integration tests, security review |
 
 ## Immediate priority: warehouse operations
 
@@ -46,4 +46,4 @@ The estimate is a planning indicator based on visible implementation breadth. A 
 
 ## Current caveat
 
-The progress bar shown on the dashboard is an estimate of implementation breadth only. It must not be interpreted as a verified percentage of working or production-ready functionality. The CI run for commit 4e1b82d completed successfully for both frontend and backend builds. Subsequent documents, billing, AI and navigation changes have been committed after that run and must pass a fresh CI run. End-to-end behavior, database concurrency, object storage and real AI inference still require integration and operational verification. End-to-end behavior and database concurrency still require integration tests.
+The progress bar shown on the dashboard is an estimate of implementation breadth only. It must not be interpreted as a verified percentage of working or production-ready functionality. The CI run for commit 4e1b82d completed successfully for both frontend and backend builds. Subsequent Documents, Billing, AI and Identity administration UI changes have been committed after that run and must pass a fresh CI run. End-to-end behavior, database concurrency, object storage and real AI inference still require integration and operational verification. End-to-end behavior and database concurrency still require integration tests.
