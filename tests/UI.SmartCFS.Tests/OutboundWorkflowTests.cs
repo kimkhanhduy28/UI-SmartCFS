@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using UI.SmartCFS.Application.Features.Outbound.DTOs;
 using UI.SmartCFS.Domain.Entities.Inbound;
 using UI.SmartCFS.Domain.Entities.Inventory;
+using UI.SmartCFS.Domain.Entities.Inspection;
 using UI.SmartCFS.Domain.Entities.MasterData;
 using UI.SmartCFS.Domain.Entities.Outbound;
 using UI.SmartCFS.Infrastructure.Features.Outbound;
@@ -269,6 +270,55 @@ public sealed class OutboundWorkflowTests
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
             service.UpdateOrderStatusAsync(order.Id, "Inspected", null, CancellationToken.None));
         Assert.Equal("Approved", (await db.OutboundOrders.SingleAsync()).Status);
+    }
+
+    [Fact]
+    public async Task ActiveCargoHoldBlocksTransitionToReadyForRelease()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<AppDbContext>().UseSqlite(connection).Options;
+        await using var db = new AppDbContext(options);
+        await db.Database.EnsureCreatedAsync();
+
+        var (customer, shipment, cargo, warehouse, zone, location, balance) = CreateStock();
+        var order = new OutboundOrder
+        {
+            OrderCode = "OUT-HOLD-BLOCK-001", CustomerId = customer.Id, Status = "Inspected"
+        };
+        var line = new OutboundOrderDetail
+        {
+            OutboundOrderId = order.Id, CargoId = cargo.Id,
+            RequestedQuantity = 6, ApprovedQuantity = 6, Unit = "PCS"
+        };
+        var check = new CargoReleaseCheck
+        {
+            CheckCode = "REL-HOLD-001", OutboundOrderId = order.Id, CargoId = cargo.Id,
+            CustomsCleared = true, DocumentsVerified = true, PaymentCompleted = true,
+            CargoNotOnHold = true, Status = "Passed"
+        };
+        var picking = new PickingTask
+        {
+            TaskCode = "PICK-HOLD-001", OutboundOrderId = order.Id, CargoId = cargo.Id,
+            LocationId = location.Id, RequestedQuantity = 6, PickedQuantity = 6, Status = "Completed"
+        };
+        var hold = new CargoHold
+        {
+            HoldCode = "HOLD-BLOCK-001", CargoId = cargo.Id, HoldReason = "Quality investigation",
+            Status = "Active"
+        };
+        balance.QuantityReserved = 6;
+        db.AddRange(customer, shipment, cargo, warehouse, zone, location, balance,
+            order, line, check, picking, hold);
+        await db.SaveChangesAsync();
+
+        var service = new OutboundService(db);
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.UpdateOrderStatusAsync(order.Id, "ReadyForRelease", null, CancellationToken.None));
+
+        Assert.Equal("Inspected", (await db.OutboundOrders.SingleAsync()).Status);
+        Assert.Equal(10m, (await db.InventoryBalances.SingleAsync()).QuantityOnHand);
+        Assert.Empty(await db.InventoryMovements.ToListAsync());
     }
 
 }
