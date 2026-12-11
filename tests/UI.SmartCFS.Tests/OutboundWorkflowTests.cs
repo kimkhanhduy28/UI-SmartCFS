@@ -14,6 +14,32 @@ namespace UI.SmartCFS.Tests;
 
 public sealed class OutboundWorkflowTests
 {
+    [Theory]
+    [InlineData(11, "PCS")]
+    [InlineData(5, "KG")]
+    public async Task OutboundOrderRejectsQuantityOrUnitInconsistentWithCargo(decimal quantity, string unit)
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<AppDbContext>().UseSqlite(connection).Options;
+        await using var db = new AppDbContext(options);
+        await db.Database.EnsureCreatedAsync();
+
+        var (customer, shipment, cargo, warehouse, zone, location, balance) = CreateStock();
+        db.AddRange(customer, shipment, cargo, warehouse, zone, location, balance);
+        await db.SaveChangesAsync();
+
+        var service = new OutboundService(db);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.CreateOrderAsync(
+            new CreateOutboundOrderRequest("OUT-INVALID-LINE", customer.Id, null,
+                DateTime.UtcNow, null, null,
+                new[] { new OutboundOrderLineRequest(cargo.Id, quantity, unit, null) }),
+            null, CancellationToken.None));
+
+        Assert.Empty(await db.OutboundOrders.ToListAsync());
+        Assert.Empty(await db.OutboundOrderDetails.ToListAsync());
+    }
+
     [Fact]
     public async Task CompletingPartialPickReleasesUnpickedReservationOnly()
     {

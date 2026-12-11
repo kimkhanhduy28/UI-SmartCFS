@@ -64,15 +64,19 @@ public sealed class OutboundService : IOutboundService
             throw new InvalidOperationException("Không nhập trùng một mặt hàng trong cùng đơn.");
         foreach (var line in r.Lines)
         {
-            var cargoShipmentCustomerId = await (
+            var cargoInfo = await (
                 from cargo in _db.Cargoes
                 join shipment in _db.Shipments on cargo.ShipmentId equals shipment.Id
                 where cargo.Id == line.CargoId
-                select (Guid?)shipment.CustomerId).SingleOrDefaultAsync(ct);
-            if (!cargoShipmentCustomerId.HasValue)
+                select new { shipment.CustomerId, cargo.Quantity, cargo.Unit }).SingleOrDefaultAsync(ct);
+            if (cargoInfo is null)
                 throw new InvalidOperationException($"Không tìm thấy hàng hóa hoặc lô hàng của {line.CargoId}.");
-            if (cargoShipmentCustomerId.Value != r.CustomerId)
+            if (cargoInfo.CustomerId != r.CustomerId)
                 throw new InvalidOperationException($"Hàng hóa {line.CargoId} không thuộc khách hàng của đơn xuất.");
+            if (line.RequestedQuantity > cargoInfo.Quantity)
+                throw new InvalidOperationException($"Số lượng yêu cầu của hàng hóa {line.CargoId} vượt số lượng khai báo.");
+            if (!string.Equals(line.Unit.Trim(), cargoInfo.Unit.Trim(), StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException($"Đơn vị tính của hàng hóa {line.CargoId} phải khớp với đơn vị khai báo ({cargoInfo.Unit}).");
         }
         var order = new OutboundOrder { OrderCode = code, CustomerId = r.CustomerId,
             ReferenceNumber = Clean(r.ReferenceNumber), RequestedDate = r.RequestedDate,
