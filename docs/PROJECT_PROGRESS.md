@@ -2,7 +2,7 @@
 
 > Updated: 2026-12-11  
 > Branch: `feature/identity-auth`  
-> Overall source-code progress estimate: **42%** (not an acceptance or production-readiness score).
+> Overall source-code progress estimate: **44%** (not an acceptance or production-readiness score).
 
 ## How the percentage is estimated
 
@@ -27,9 +27,9 @@ The estimate is a planning indicator based on visible implementation breadth. A 
 
 1. Master data: warehouses, zones, locations and capacity rules.
 2. Cargo and inbound receipt validation.
-3. Putaway: assign received cargo to warehouse locations and update stock atomically.
+3. Putaway: assign received cargo to warehouse locations, enforce configured weight/volume capacity, and update stock atomically.
 4. Stock: on-hand, reserved, available and movement ledger.
-5. Transfers: source/destination validation and atomic stock movement.
+5. Transfers: source/destination validation, destination capacity checks, and atomic stock movement.
 6. Counting: system snapshot, actual count, variance approval and adjustment ledger.
 7. Outbound: reservation, picking, inspection, release and handover.
 8. Traceability: search by cargo, shipment, receipt, location and reference.
