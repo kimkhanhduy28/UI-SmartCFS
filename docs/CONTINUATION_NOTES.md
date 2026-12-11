@@ -9,8 +9,8 @@
 - PR: [#3 – feat(document-ai): integrate AI OCR for cargo documents](https://github.com/kimkhanhduy28/UI-SmartCFS/pull/3)
 - PR #3 vẫn **Open + Draft**, chưa merge. Không merge hoặc đổi trạng thái Draft nếu chưa có yêu cầu rõ ràng.
 - Base branch: `main`
-- HEAD ghi nhận khi tạo ghi chú: `49ca1c28e1bfd4382184888c28e89aa4395f0f9b`
-- PR có 72 commits, 29 changed files tại lần kiểm tra gần nhất.
+- HEAD ghi nhận khi tạo ghi chú: `8937ad6bdc56e8ede60b76297d0508d52ddf1ae3`
+- PR có 74 commits, 31 changed files tại lần kiểm tra gần nhất.
 
 ## 2. Công việc vừa hoàn thành
 
@@ -51,7 +51,8 @@
 - Run ID: `48896395409`
 - Commit: `49ca1c28e1bfd4382184888c28e89aa4395f0f9b`
 - Link: https://github.com/kimkhanhduy28/UI-SmartCFS/actions/runs/48896395409
-- Trạng thái lúc ghi chú: **queued**. Cần kiểm tra job status và kết quả frontend build, .NET build/test, MySQL migration integration.
+- Trạng thái lúc kiểm tra: frontend SUCCESS; backend đang ở bước Initialize containers. Cần kiểm tra job status và kết quả .NET build/test, MySQL migration integration.
+- CI #473 – run ID `48896455045`, commit `8937ad6` (HEAD tại thời điểm này), đang queued/in progress; link: https://github.com/kimkhanhduy28/UI-SmartCFS/actions/runs/48896455045. Frontend/backend cần được xác nhận hoàn tất.
 - Nếu CI fail: lấy log, sửa nguyên nhân, commit lên đúng branch, chờ CI mới và kiểm tra lại. Không tuyên bố pass nếu chưa có kết quả success.
 - Không tuyên bố đã chạy test local; chỉ báo kết quả được GitHub Actions xác nhận.
 
@@ -80,7 +81,7 @@
 
 Đọc file này trước, sau đó:
 1. Kiểm tra PR #3 và branch `feature/document-ai-ocr` để lấy HEAD thực tế (không mặc định HEAD trong ghi chú vẫn mới nhất).
-2. Kiểm tra CI #470 và các run mới hơn.
+2. Kiểm tra CI #470, #473 và các run mới hơn.
 3. Tiếp tục từ mục **Kế hoạch tiếp theo**, ưu tiên xác nhận CI và kiểm thử traceability.
 4. Mọi thay đổi phải commit lên branch hiện tại, không merge PR.
 5. Sau khi làm xong một nhóm việc, cập nhật file này với commit SHA, test/CI run ID và phần việc còn lại.
