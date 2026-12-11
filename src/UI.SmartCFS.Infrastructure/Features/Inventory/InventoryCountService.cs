@@ -70,7 +70,7 @@ public sealed class InventoryCountService : IInventoryCountService
     private async Task<InventoryCountDto> DtoAsync(Guid id,CancellationToken ct)
     {
         var h=await _db.InventoryCounts.Where(x=>x.Id==id).Select(x=>new{x.Id,x.CountCode,x.WarehouseId,WarehouseName=_db.Warehouses.Where(w=>w.Id==x.WarehouseId).Select(w=>w.WarehouseName).FirstOrDefault()??"",x.LocationId,x.CountDate,x.Status,x.CreatedBy,x.ApprovedBy,x.Notes}).SingleAsync(ct);
-        var lines=await _db.InventoryCountDetails.Where(x=>x.InventoryCountId==id).Select(x=>new InventoryCountLineDto(x.Id,x.CargoId,_db.Cargoes.Where(c=>c.Id==x.CargoId).Select(c=>c.CargoCode).FirstOrDefault()??"",x.LocationId,_db.WarehouseLocations.Where(l=>l.Id==x.LocationId).Select(l=>l.LocationCode).FirstOrDefault()??"",x.SystemQuantity,x.ActualQuantity,x.Difference,x.Notes)).ToListAsync(ct);
+        var lines=await _db.InventoryCountDetails.Where(x=>x.InventoryCountId==id).Select(x=>new InventoryCountLineDto(x.Id,x.CargoId,_db.Cargoes.Where(c=>c.Id==x.CargoId).Select(c=>c.CargoCode).FirstOrDefault()??"",x.LocationId,_db.WarehouseLocations.Where(l=>l.Id==x.LocationId).Select(l=>l.LocationCode).FirstOrDefault()??"",x.SystemQuantity,x.ActualQuantity,x.ActualQuantity-x.SystemQuantity,x.Notes)).ToListAsync(ct);
         return new(h.Id,h.CountCode,h.WarehouseId,h.WarehouseName,h.LocationId,h.CountDate,h.Status,h.CreatedBy,h.ApprovedBy,h.Notes,lines);
     }
     private static string? Clean(string? x)=>string.IsNullOrWhiteSpace(x)?null:x.Trim();
