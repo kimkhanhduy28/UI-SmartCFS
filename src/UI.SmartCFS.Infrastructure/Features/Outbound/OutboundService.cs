@@ -219,6 +219,7 @@ public sealed class OutboundService : IOutboundService
     public async Task<OutboundInspectionDto> CreateInspectionAsync(CreateOutboundInspectionRequest r, Guid? userId, CancellationToken ct)
     {
         Code(r.InspectionCode);
+        await using var tx = await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
         if (r.ExpectedQuantity < 0 || r.ActualQuantity < 0 || string.IsNullOrWhiteSpace(r.Condition))
             throw new InvalidOperationException("Thông tin kiểm tra không hợp lệ.");
         var order = await _db.OutboundOrders.FirstOrDefaultAsync(x => x.Id == r.OutboundOrderId, ct)
@@ -239,6 +240,7 @@ public sealed class OutboundService : IOutboundService
             Condition = r.Condition.Trim(), IsPassed = r.IsPassed && r.ExpectedQuantity == r.ActualQuantity,
             Status = "Completed", InspectedBy = userId, InspectedAt = DateTime.UtcNow, Notes = Clean(r.Notes) };
         _db.OutboundInspections.Add(e); await _db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
         return await InspectionDtoAsync(e.Id, ct);
     }
 
@@ -255,6 +257,7 @@ public sealed class OutboundService : IOutboundService
     public async Task<ReleaseCheckDto> CreateReleaseCheckAsync(CreateReleaseCheckRequest r, Guid? userId, CancellationToken ct)
     {
         Code(r.CheckCode);
+        await using var tx = await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
         var order = await _db.OutboundOrders.FirstOrDefaultAsync(x => x.Id == r.OutboundOrderId, ct)
             ?? throw new InvalidOperationException("Đơn xuất không tồn tại.");
         if (order.Status is not ("Approved" or "Picking" or "Inspected"))
@@ -270,6 +273,7 @@ public sealed class OutboundService : IOutboundService
             Status = r.CustomsCleared && r.DocumentsVerified && r.PaymentCompleted && notHeld ? "Passed" : "Blocked",
             CheckedBy = userId, CheckedAt = DateTime.UtcNow, Notes = Clean(r.Notes) };
         _db.CargoReleaseChecks.Add(e); await _db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
         return await ReleaseDtoAsync(e.Id, ct);
     }
 
