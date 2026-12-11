@@ -196,9 +196,10 @@ public sealed class InventoryService : IInventoryService
                                Weight = cargoItem.Quantity > 0 ? (cargoItem.GrossWeight ?? 0m) / cargoItem.Quantity * balance.QuantityOnHand : 0m,
                                Volume = cargoItem.Quantity > 0 ? (cargoItem.Volume ?? 0m) / cargoItem.Quantity * balance.QuantityOnHand : 0m
                            }).ToListAsync(ct);
+        var stockByLocation = stock.ToLookup(x => x.LocationId);
         var locationSummaries = locations.Select(x =>
         {
-            var rows = stock.Where(s => s.LocationId == x.Location.Id).ToList();
+            var rows = stockByLocation[x.Location.Id];
             var onHand = rows.Sum(s => s.QuantityOnHand);
             var reserved = rows.Sum(s => s.QuantityReserved);
             var weight = rows.Sum(s => s.Weight);
@@ -210,10 +211,11 @@ public sealed class InventoryService : IInventoryService
                 maxWeight, maxWeight is > 0 ? Math.Round(weight / maxWeight.Value * 100m, 2) : null,
                 volume, maxVolume, maxVolume is > 0 ? Math.Round(volume / maxVolume.Value * 100m, 2) : null);
         }).ToList();
+        var summariesByWarehouse = locationSummaries.ToLookup(x => x.WarehouseCode);
         var warehouses = locations.GroupBy(x => new { x.WarehouseId, x.WarehouseCode, x.WarehouseName })
             .Select(group =>
             {
-                var rows = locationSummaries.Where(x => x.WarehouseCode == group.Key.WarehouseCode).ToList();
+                var rows = summariesByWarehouse[group.Key.WarehouseCode].ToList();
                 return new InventoryWarehouseSummaryDto(group.Key.WarehouseId, group.Key.WarehouseCode,
                     group.Key.WarehouseName, rows.Count, rows.Count(x => x.QuantityOnHand > 0),
                     rows.Sum(x => x.QuantityOnHand), rows.Sum(x => x.QuantityReserved),
