@@ -1640,7 +1640,8 @@ namespace UI.SmartCFS.Infrastructure.Persistence.Migrations
                         .IsUnique();
 
                     b.HasIndex("OutboundOrderId")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasDatabaseName("UX_CargoHandovers_OutboundOrderId");
 
                     b.ToTable("CargoHandovers");
                 });

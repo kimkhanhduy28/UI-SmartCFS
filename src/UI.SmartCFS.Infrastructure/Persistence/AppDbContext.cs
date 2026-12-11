@@ -598,6 +598,7 @@ public class AppDbContext : DbContext
         // An outbound order can have only one completed handover record.
         modelBuilder.Entity<CargoHandover>()
             .HasIndex(x => x.OutboundOrderId)
+            .HasDatabaseName("UX_CargoHandovers_OutboundOrderId")
             .IsUnique();
 
         modelBuilder.Entity<CargoReleaseCheck>()

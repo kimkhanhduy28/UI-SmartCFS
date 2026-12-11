@@ -12,14 +12,9 @@ public partial class CargoHandoverOrderUniqueness : Migration
 {
     protected override void Up(MigrationBuilder migrationBuilder)
     {
-        // The initial migration already created a non-unique index with this name.
-        // Replace it rather than attempting to create a duplicate index.
-        migrationBuilder.DropIndex(
-            name: "IX_CargoHandovers_OutboundOrderId",
-            table: "CargoHandovers");
-
+        // Keep the original FK-supporting index and add a separately named unique index.
         migrationBuilder.CreateIndex(
-            name: "IX_CargoHandovers_OutboundOrderId",
+            name: "UX_CargoHandovers_OutboundOrderId",
             table: "CargoHandovers",
             column: "OutboundOrderId",
             unique: true);
@@ -28,12 +23,7 @@ public partial class CargoHandoverOrderUniqueness : Migration
     protected override void Down(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.DropIndex(
-            name: "IX_CargoHandovers_OutboundOrderId",
+            name: "UX_CargoHandovers_OutboundOrderId",
             table: "CargoHandovers");
-
-        migrationBuilder.CreateIndex(
-            name: "IX_CargoHandovers_OutboundOrderId",
-            table: "CargoHandovers",
-            column: "OutboundOrderId");
     }
 }
