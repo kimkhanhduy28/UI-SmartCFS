@@ -113,7 +113,7 @@ function Dashboard({ session, onLogout }: { session: UserSession; onLogout: () =
           </Row>
           <Card title="Tiến độ dự án" className="section-card">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 12, flexWrap: 'wrap' }}>
-              <div><Typography.Title level={2} style={{ margin: 0 }}>35%</Typography.Title><Typography.Text type="secondary">Ước tính hoàn thành theo phạm vi chức năng đã có mã nguồn</Typography.Text></div>
+              <div><Typography.Title level={2} style={{ margin: 0 }}>38%</Typography.Title><Typography.Text type="secondary">Ước tính hoàn thành theo phạm vi chức năng đã có mã nguồn</Typography.Text></div>
               <Tag color="processing">Đang phát triển</Tag>
             </div>
             <Progress percent={38} status="active" strokeWidth={12} />
