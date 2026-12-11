@@ -127,7 +127,10 @@ public sealed class OutboundService : IOutboundService
                         x => x.CargoId == detail.CargoId && x.LocationId == task.LocationId, ct);
                     if (balance is null || balance.QuantityOnHand < task.PickedQuantity)
                         throw new InvalidOperationException($"Tồn kho tại vị trí lấy hàng không đủ cho nhiệm vụ {task.TaskCode}.");
+                    if (balance.QuantityReserved < task.PickedQuantity)
+                        throw new InvalidOperationException($"Lượng tồn giữ chỗ không đủ cho nhiệm vụ {task.TaskCode}.");
                     balance.QuantityOnHand -= task.PickedQuantity;
+                    balance.QuantityReserved -= task.PickedQuantity;
                     balance.LastUpdatedAt = DateTime.UtcNow;
                     if (balance.QuantityOnHand == 0) balance.Status = "Empty";
                     _db.InventoryMovements.Add(new InventoryMovement { CargoId = detail.CargoId,
@@ -207,8 +210,10 @@ public sealed class OutboundService : IOutboundService
             throw new InvalidOperationException("Đơn xuất không còn ở trạng thái cho phép hoàn tất lấy hàng.");
         var balance = await _db.InventoryBalances.FirstOrDefaultAsync(x => x.CargoId == task.CargoId && x.LocationId == task.LocationId, ct)
             ?? throw new InvalidOperationException("Không tìm thấy tồn kho đã giữ.");
-        balance.QuantityReserved -= task.RequestedQuantity;
+        var unpickedQuantity = task.RequestedQuantity - r.PickedQuantity;
+        balance.QuantityReserved -= unpickedQuantity;
         if (balance.QuantityReserved < 0) throw new InvalidOperationException("Dữ liệu giữ tồn kho không hợp lệ.");
+        balance.LastUpdatedAt = DateTime.UtcNow;
         task.PickedQuantity = r.PickedQuantity; task.Status = "Completed";
         task.StartedAt ??= DateTime.UtcNow;
         task.CompletedBy = userId; task.CompletedAt = DateTime.UtcNow; task.Notes = Clean(r.Notes) ?? task.Notes;
