@@ -661,4 +661,56 @@ public sealed class InboundWorkflowTests
         Assert.Empty(await db.InventoryMovements.ToListAsync());
     }
 
+
+    [Fact]
+    public async Task ReceiptReconciliationComparesInspectionAgainstDeclaredCargoAndLinksOpenDiscrepancy()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<AppDbContext>().UseSqlite(connection).Options;
+        await using var db = new AppDbContext(options);
+        await db.Database.EnsureCreatedAsync();
+
+        var customer = new Customer { CustomerCode = "CUS-REC-DECL", CompanyName = "Declared quantity customer" };
+        var shipment = new Shipment { ShipmentCode = "SHIP-REC-DECL", CustomerId = customer.Id, CargoType = "LCL" };
+        var container = new Container { ContainerNumber = "CONT-REC-DECL", ContainerType = "20GP" };
+        var cargo = new Cargo
+        {
+            CargoCode = "CARGO-REC-DECL", ShipmentId = shipment.Id, CargoName = "Declared quantity cargo",
+            Quantity = 12, Unit = "PCS"
+        };
+        var receipt = new InboundReceipt
+        {
+            ReceiptCode = "RCV-REC-DECL", ShipmentId = shipment.Id, ContainerId = container.Id, Status = "Pending"
+        };
+        var inspection = new CargoInspection
+        {
+            InspectionCode = "INSP-REC-DECL", CargoId = cargo.Id, InboundReceiptId = receipt.Id,
+            ExpectedQuantity = 10, ActualQuantity = 11, Status = "Completed", InspectedAt = DateTime.UtcNow
+        };
+        var discrepancy = new CargoDiscrepancy
+        {
+            DiscrepancyCode = "DISC-REC-DECL", CargoInspectionId = inspection.Id, CargoId = cargo.Id,
+            DiscrepancyType = "Quantity", ExpectedQuantity = 12, ActualQuantity = 11,
+            Description = "One unit short against declared cargo quantity", Severity = "Medium", Status = "Open"
+        };
+        db.AddRange(customer, shipment, container, cargo, receipt, inspection, discrepancy);
+        await db.SaveChangesAsync();
+
+        var service = new InboundService(db);
+        var result = await service.GetReceiptReconciliationAsync(receipt.Id, CancellationToken.None);
+
+        Assert.NotNull(result);
+        var line = Assert.Single(result.Lines);
+        Assert.Equal(12m, line.DeclaredQuantity);
+        Assert.Equal(10m, line.InspectedExpectedQuantity);
+        Assert.Equal(11m, line.ActualQuantity);
+        Assert.Equal(-1m, line.VarianceQuantity);
+        Assert.Equal("Shortage", line.ReconciliationStatus);
+        Assert.Equal("Open", line.DiscrepancyStatus);
+        Assert.Equal("DISC-REC-DECL", line.DiscrepancyCode);
+        Assert.Equal(0, await db.InventoryBalances.CountAsync());
+        Assert.Equal(0, await db.InventoryMovements.CountAsync());
+    }
+
 }
