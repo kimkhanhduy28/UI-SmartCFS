@@ -266,6 +266,98 @@ public sealed class DocumentOcrController : ControllerBase
         }
     }
 
+    [HttpPost("{id:guid}/ocr-history/{requestId:guid}/inbound-draft")]
+    public async Task<IActionResult> CreateInboundDraftFromReviewedOcr(Guid id, Guid requestId,
+        CreateOcrInboundDraftRequest input, CancellationToken ct)
+    {
+        if (input.ShipmentId == Guid.Empty || input.ContainerId == Guid.Empty)
+            return BadRequest(new { message = "Phải chọn lô hàng và container hợp lệ." });
+
+        var document = await _documents.GetDocumentAsync(id, ct);
+        if (document is null) return NotFound(new { message = "Không tìm thấy hồ sơ chứng từ." });
+
+        var request = await _db.AIRequests.AsNoTracking().FirstOrDefaultAsync(x =>
+            x.Id == requestId && x.TaskType == "DocumentOCR" && x.InputData != null &&
+            x.InputData.Contains(id.ToString()), ct);
+        if (request is null) return NotFound(new { message = "Không tìm thấy lần OCR thuộc hồ sơ này." });
+
+        var result = await _db.AIResults.AsNoTracking()
+            .Where(x => x.AIRequestId == requestId && x.ResultType == "DocumentOCR")
+            .OrderByDescending(x => x.GeneratedAt).FirstOrDefaultAsync(ct);
+        if (result is null || string.IsNullOrWhiteSpace(result.OutputData))
+            return Conflict(new { message = "Lần OCR chưa có kết quả." });
+
+        JsonDocument parsed;
+        try { parsed = JsonDocument.Parse(result.OutputData); }
+        catch (JsonException) { return Conflict(new { message = "Kết quả OCR không hợp lệ." }); }
+        using (parsed)
+        {
+            var root = parsed.RootElement;
+            if (!root.TryGetProperty("review", out var review) ||
+                !review.TryGetProperty("status", out var reviewStatus) ||
+                reviewStatus.GetString() != "Reviewed")
+                return Conflict(new { message = "Phải rà soát và lưu kết quả OCR trước khi lập phiếu nhập." });
+
+            if (!root.TryGetProperty("extractedFields", out var fields))
+                return Conflict(new { message = "Kết quả OCR không có dữ liệu trích xuất." });
+
+            var blNumber = fields.TryGetProperty("billOfLadingNumber", out var bl) &&
+                bl.ValueKind == JsonValueKind.String ? bl.GetString()?.Trim() : null;
+            if (string.IsNullOrWhiteSpace(blNumber))
+                return Conflict(new { message = "Chứng từ chưa có số vận đơn để đối chiếu." });
+
+            var bill = await _db.BillOfLadings.AsNoTracking()
+                .FirstOrDefaultAsync(x => x.BLNumber == blNumber, ct);
+            if (bill is null)
+                return Conflict(new { message = "Chưa có vận đơn tương ứng trong hệ thống. Hãy tạo hoặc liên kết vận đơn trước." });
+            if (bill.ShipmentId != input.ShipmentId)
+                return Conflict(new { message = "Lô hàng chọn không khớp với lô hàng của vận đơn." });
+            if (document.ShipmentId.HasValue && document.ShipmentId.Value != input.ShipmentId)
+                return Conflict(new { message = "Lô hàng chọn không khớp với lô hàng đã liên kết trên chứng từ." });
+
+            var extractedContainers = new List<string>();
+            if (fields.TryGetProperty("containerNumbers", out var containers) &&
+                containers.ValueKind == JsonValueKind.Array)
+                extractedContainers = containers.EnumerateArray()
+                    .Where(x => x.ValueKind == JsonValueKind.String)
+                    .Select(x => (x.GetString() ?? "").Replace(" ", "").ToUpperInvariant())
+                    .Where(x => x.Length > 0).Distinct().Take(50).ToList();
+
+            var container = await _db.Containers.FirstOrDefaultAsync(x => x.Id == input.ContainerId, ct);
+            if (container is null) return Conflict(new { message = "Container đã chọn không tồn tại." });
+            var normalizedContainer = container.ContainerNumber.Replace(" ", "").ToUpperInvariant();
+            if (!extractedContainers.Contains(normalizedContainer))
+                return Conflict(new { message = "Container đã chọn không xuất hiện trong kết quả OCR đã rà soát." });
+
+            var receiptCode = "OCR-" + requestId.ToString("N");
+            var existing = await _db.InboundReceipts.AsNoTracking()
+                .FirstOrDefaultAsync(x => x.ReceiptCode == receiptCode, ct);
+            if (existing is not null)
+                return Ok(new { created = false, message = "Phiếu nhập nháp đã được tạo trước đó.", receiptId = existing.Id,
+                    receiptCode = existing.ReceiptCode, status = existing.Status });
+
+            var shipmentExists = await _db.Shipments.AnyAsync(x => x.Id == input.ShipmentId, ct);
+            if (!shipmentExists) return Conflict(new { message = "Lô hàng không tồn tại." });
+
+            var receipt = new UI.SmartCFS.Domain.Entities.Inbound.InboundReceipt
+            {
+                ReceiptCode = receiptCode,
+                ShipmentId = input.ShipmentId,
+                ContainerId = input.ContainerId,
+                ReceivedAt = DateTime.UtcNow,
+                ReceivedBy = CurrentUserId,
+                Status = "Pending",
+                Notes = $"Tạo từ OCR đã rà soát. DocumentId={id}; OCRRequestId={requestId}. Chưa xác nhận số lượng thực tế."
+            };
+            _db.InboundReceipts.Add(receipt);
+            await _db.SaveChangesAsync(ct);
+
+            return Created($"/api/inbound/receipts?shipmentId={input.ShipmentId}",
+                new { created = true, receiptId = receipt.Id, receipt.ReceiptCode, receipt.Status,
+                    message = "Đã tạo phiếu nhập chờ kiểm đếm. Chưa phát sinh tồn kho." });
+        }
+    }
+
     private async Task<IActionResult> SendToOcrAsync(MultipartFormDataContent content,
         Guid? documentId, string fileName, CancellationToken ct)
     {
@@ -336,7 +428,7 @@ public sealed class DocumentOcrController : ControllerBase
     }
 }
 
-public sealed record ReviewOcrResultRequest(Dictionary<string, string?> Fields);
+public sealed record ReviewOcrResultRequest(Dictionary<string, string?> Fields);\npublic sealed record CreateOcrInboundDraftRequest(Guid ShipmentId, Guid ContainerId);
 
 public sealed record OcrBillMatch(Guid Id, string BLNumber, Guid ShipmentId, string ShipmentCode, Guid CustomerId);
 public sealed record OcrContainerMatch(Guid Id, string ContainerNumber, string ContainerType, string Status);
