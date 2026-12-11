@@ -134,7 +134,14 @@ if (app.Environment.IsDevelopment())
     app.UseSwaggerUI();
 }
 
-app.UseHttpsRedirection();
+// Local Vite development uses HTTP; redirecting its CORS preflight to HTTPS
+// fails when no HTTPS endpoint is configured in launchSettings.json.
+if (!app.Environment.IsDevelopment())
+{
+    app.UseHttpsRedirection();
+}
+
+// CORS must run before authentication and handle browser preflight requests.
 app.UseCors("Frontend");
 app.UseRateLimiter();
 app.UseAuthentication();
