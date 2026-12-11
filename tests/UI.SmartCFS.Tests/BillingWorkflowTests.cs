@@ -12,6 +12,43 @@ namespace UI.SmartCFS.Tests;
 public sealed class BillingWorkflowTests
 {
     [Fact]
+    public async Task ChargeUsesCurrentGeneralRateAndRoundsSubtotalAndTaxToCurrencyPrecision()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<AppDbContext>().UseSqlite(connection).Options;
+        await using var db = new AppDbContext(options);
+        await db.Database.EnsureCreatedAsync();
+
+        var customer = new Customer { CustomerCode = "CUST-RATE-001", CompanyName = "Rate Test Customer" };
+        var serviceType = new ServiceType
+        {
+            ServiceCode = "ST-RATE-001",
+            ServiceName = "Storage",
+            Unit = "DAY",
+            DefaultUnitPrice = 5m
+        };
+        db.AddRange(customer, serviceType);
+        await db.SaveChangesAsync();
+
+        var billing = new BillingService(db);
+        var today = DateTime.UtcNow;
+        await billing.CreateRateAsync(new CreateServiceRateRequest(
+            serviceType.Id, "RATE-CURRENT-001", null, 10.01m, "USD",
+            today.AddDays(-1), today.AddDays(1)), CancellationToken.None);
+
+        var charge = await billing.CreateChargeAsync(new CreateServiceChargeRequest(
+            "CHG-RATE-001", serviceType.Id, customer.Id, null, null,
+            1.5m, null, 10m, "VND", "Storage charge", null), CancellationToken.None);
+
+        Assert.Equal(10.01m, charge.UnitPrice);
+        Assert.Equal("USD", charge.Currency);
+        Assert.Equal(15.02m, charge.Subtotal);
+        Assert.Equal(1.50m, charge.TaxAmount);
+        Assert.Equal(16.52m, charge.TotalAmount);
+    }
+
+    [Fact]
     public async Task PartialPaymentsUpdateOutstandingAndCompleteInvoiceOnlyAtFullAmount()
     {
         await using var connection = new SqliteConnection("Data Source=:memory:");
