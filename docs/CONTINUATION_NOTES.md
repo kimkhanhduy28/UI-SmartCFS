@@ -249,3 +249,12 @@ User phản ánh nhiều giờ bị tiêu tốn vì mỗi lần bị ngắt quã
 - PR #3 vẫn Open + Draft, chưa merge. Không merge hoặc bỏ Draft.
 - Bước tiếp theo: chỉ poll run #575 đến kết quả cuối; nếu .NET fail, xem đúng job/step/log rồi sửa lỗi thực tế. Sau CI, bổ sung endpoint-level tests cho review → reconciliation → inbound draft và kiểm tra history mapping; không lặp test Python/React cũ nếu không đổi source tương ứng.
 - Quy tắc checkpoint: cập nhật cả hai file sau 2–3 bước công việc có ý nghĩa và trước khi dừng phiên.
+
+
+## Checkpoint – cập nhật tiến trình CI #575 (12/12/2026 UTC+7)
+
+- Source đang được kiểm chứng: `6016b4f0655a262a170cfaabd849db60e329f83a`; PR HEAD trước checkpoint docs: `9b5e3062d25fc226cc9f73d0b1763506942249e6`.
+- Run #575 / `48900426146`: Python OCR job SUCCESS; React frontend job SUCCESS; .NET backend job đang chạy ở bước Build (Restore đã hoàn tất); .NET Test và MySQL migration integration chưa bắt đầu tại lần kiểm tra này.
+- Chưa kết luận CI tổng thể. Chỉ tiếp tục theo dõi run #575; không tạo run khác và không chạy lại test đã PASS.
+- Rà soát nhanh `InboundService.CreateReceiptAsync`: endpoint draft OCR tạo receipt theo quy tắc đang dùng là chỉ yêu cầu shipment/container tồn tại, mã receipt hợp lệ và không trùng; draft OCR tạo mã `OCR-{requestId:N}` và status Pending. Không ghi tồn kho; physical inspection/putaway vẫn là bước riêng.
+- Bước tiếp theo: đợi .NET Build/Test/MySQL của run #575 hoàn tất. Sau đó ưu tiên test tích hợp thực tế cho review → reconciliation → inbound draft và bảo đảm AIResult history/status mapping đúng.
