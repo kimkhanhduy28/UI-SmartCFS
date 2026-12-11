@@ -48,6 +48,18 @@ public sealed class IdentityManagementService : IIdentityManagementService
         var user = await _context.Users.FirstOrDefaultAsync(x => x.Id == userId, cancellationToken)
             ?? throw new KeyNotFoundException("Không tìm thấy người dùng.");
 
+        if (!isActive)
+        {
+            var isAdmin = await _context.UserRoles.AnyAsync(x => x.UserId == userId && x.Role.Name == "ADMIN", cancellationToken);
+            if (isAdmin)
+            {
+                var activeAdminCount = await _context.UserRoles.CountAsync(
+                    x => x.Role.Name == "ADMIN" && x.User.IsActive, cancellationToken);
+                if (activeAdminCount <= 1)
+                    throw new InvalidOperationException("Không thể vô hiệu hóa quản trị viên ADMIN cuối cùng.");
+            }
+        }
+
         user.IsActive = isActive;
         user.UpdatedAt = DateTime.UtcNow;
         await _context.SaveChangesAsync(cancellationToken);
@@ -60,6 +72,24 @@ public sealed class IdentityManagementService : IIdentityManagementService
             throw new KeyNotFoundException("Không tìm thấy người dùng.");
 
         var distinctRoleIds = roleIds.Distinct().ToList();
+        if (distinctRoleIds.Count == 0)
+            throw new InvalidOperationException("Người dùng phải có ít nhất một vai trò.");
+
+        var currentlyAdmin = await _context.UserRoles.AnyAsync(
+            x => x.UserId == userId && x.Role.Name == "ADMIN", cancellationToken);
+        if (currentlyAdmin)
+        {
+            var keepsAdmin = await _context.Roles.AnyAsync(
+                x => x.Id == distinctRoleIds.FirstOrDefault() && x.Name == "ADMIN", cancellationToken);
+            if (!keepsAdmin && distinctRoleIds.All(id => !_context.Roles.Any(r => r.Id == id && r.Name == "ADMIN")))
+            {
+                var activeAdminCount = await _context.UserRoles.CountAsync(
+                    x => x.Role.Name == "ADMIN" && x.User.IsActive, cancellationToken);
+                if (activeAdminCount <= 1)
+                    throw new InvalidOperationException("Không thể gỡ vai trò ADMIN khỏi quản trị viên cuối cùng.");
+            }
+        }
+
         var roles = await _context.Roles
             .Where(x => distinctRoleIds.Contains(x.Id) && x.IsActive)
             .ToListAsync(cancellationToken);
