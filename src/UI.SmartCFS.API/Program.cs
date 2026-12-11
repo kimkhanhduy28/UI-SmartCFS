@@ -67,6 +67,7 @@ builder.Services.AddScoped<IInventoryCountService, InventoryCountService>();
 builder.Services.AddScoped<IInspectionService, InspectionService>();
 builder.Services.AddScoped<IOutboundService, OutboundService>();
 builder.Services.AddScoped<IDocumentService, DocumentService>();
+builder.Services.AddSingleton<IDocumentFileStorage, LocalDocumentFileStorage>();
 builder.Services.AddScoped<IBillingService, BillingService>();
 builder.Services.AddScoped<IAIService, AIService>();
 builder.Services.AddHttpClient<IOllamaInferenceProvider, OllamaInferenceProvider>(client =>
