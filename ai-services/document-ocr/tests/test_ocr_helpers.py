@@ -5,6 +5,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from ocr_helpers import detect_type, extract_fields, first
+from ocr_schema import ExtractedFields, OcrResponse
 
 
 class OcrHelperTests(unittest.TestCase):
@@ -62,6 +63,49 @@ MEASUREMENT: 12.5 CBM
             },
             fields,
         )
+
+
+    def test_response_schema_accepts_complete_ocr_payload(self):
+        payload = {
+            "fileName": "BL-2026-001.pdf",
+            "documentType": "BillOfLading",
+            "documentTypeConfidence": 0.85,
+            "pageCount": 2,
+            "extractedFields": {
+                "billOfLadingNumber": "BL-2026-001",
+                "containerNumbers": ["ABCD1234567"],
+                "shipper": "Example Export Company",
+                "consignee": "Example Import Company",
+                "packageCount": "120",
+                "grossWeight": "1,250 KGS",
+                "netWeight": "1,100 KGS",
+                "volume": "12.5 CBM",
+            },
+            "fullText": "BILL OF LADING",
+            "reviewRequired": True,
+            "engine": "PaddleOCR",
+        }
+        result = OcrResponse.model_validate(payload)
+        self.assertEqual("BillOfLading", result.documentType)
+        self.assertEqual("ABCD1234567", result.extractedFields.containerNumbers[0])
+
+    def test_response_schema_rejects_invalid_document_type_and_page_count(self):
+        payload = {
+            "fileName": "invalid.pdf",
+            "documentType": "UnknownDocumentType",
+            "documentTypeConfidence": 0.5,
+            "pageCount": 16,
+            "extractedFields": {},
+            "fullText": "text",
+            "reviewRequired": True,
+            "engine": "PaddleOCR",
+        }
+        with self.assertRaises(Exception):
+            OcrResponse.model_validate(payload)
+
+    def test_extracted_fields_schema_rejects_non_string_container_values(self):
+        with self.assertRaises(Exception):
+            ExtractedFields.model_validate({"containerNumbers": [1234567]})
 
     def test_first_returns_none_when_pattern_does_not_match(self):
         self.assertIsNone(first([r"SHIPPER\s*[:\n]+([^\n]+)"], "NO PARTY DATA"))
