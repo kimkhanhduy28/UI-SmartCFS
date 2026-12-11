@@ -1,0 +1,291 @@
+using System.Security.Claims;
+using Microsoft.EntityFrameworkCore;
+using UI.SmartCFS.Application.Features.Inbound.DTOs;
+using UI.SmartCFS.Application.Features.Inbound.Interfaces;
+using UI.SmartCFS.Domain.Entities.Inbound;
+using UI.SmartCFS.Infrastructure.Persistence;
+
+namespace UI.SmartCFS.Infrastructure.Features.Inbound;
+
+public sealed class InboundService : IInboundService
+{
+    private readonly AppDbContext _db;
+    public InboundService(AppDbContext db) => _db = db;
+
+    public async Task<IReadOnlyList<ShipmentDto>> GetShipmentsAsync(CancellationToken ct) =>
+        await _db.Shipments.AsNoTracking().OrderByDescending(x => x.CreatedAt)
+            .Select(x => new ShipmentDto(x.Id, x.ShipmentCode, x.CustomerId,
+                _db.Customers.Where(c => c.Id == x.CustomerId).Select(c => c.CustomerCode).FirstOrDefault() ?? "",
+                _db.Customers.Where(c => c.Id == x.CustomerId).Select(c => c.CompanyName).FirstOrDefault() ?? "",
+                x.Description, x.CargoType, x.Status, x.ExpectedArrival, x.ActualArrival)).ToListAsync(ct);
+
+    public async Task<ShipmentDto> CreateShipmentAsync(CreateShipmentRequest r, CancellationToken ct)
+    {
+        ValidateCode(r.ShipmentCode);
+        if (string.IsNullOrWhiteSpace(r.CargoType)) throw new InvalidOperationException("Loại hàng không được để trống.");
+        if (!await _db.Customers.AnyAsync(x => x.Id == r.CustomerId && x.IsActive, ct))
+            throw new InvalidOperationException("Khách hàng không tồn tại hoặc đã ngừng hoạt động.");
+        var code = r.ShipmentCode.Trim();
+        if (await _db.Shipments.AnyAsync(x => x.ShipmentCode == code, ct))
+            throw new InvalidOperationException("Mã lô hàng đã tồn tại.");
+        var e = new Shipment { ShipmentCode = code, CustomerId = r.CustomerId, Description = Clean(r.Description),
+            CargoType = r.CargoType.Trim(), ExpectedArrival = r.ExpectedArrival };
+        _db.Shipments.Add(e); await _db.SaveChangesAsync(ct); return await ShipmentDtoAsync(e.Id, ct);
+    }
+
+    public async Task<ShipmentDto?> UpdateShipmentAsync(Guid id, UpdateShipmentRequest r, CancellationToken ct)
+    {
+        ValidateCode(r.ShipmentCode);
+        if (string.IsNullOrWhiteSpace(r.CargoType) || string.IsNullOrWhiteSpace(r.Status))
+            throw new InvalidOperationException("Loại hàng và trạng thái không được để trống.");
+        var e = await _db.Shipments.FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (e is null) return null;
+        if (!await _db.Customers.AnyAsync(x => x.Id == r.CustomerId, ct))
+            throw new InvalidOperationException("Khách hàng không tồn tại.");
+        var code = r.ShipmentCode.Trim();
+        if (await _db.Shipments.AnyAsync(x => x.Id != id && x.ShipmentCode == code, ct))
+            throw new InvalidOperationException("Mã lô hàng đã tồn tại.");
+        e.ShipmentCode = code; e.CustomerId = r.CustomerId; e.Description = Clean(r.Description);
+        e.CargoType = r.CargoType.Trim(); e.Status = r.Status.Trim();
+        e.ExpectedArrival = r.ExpectedArrival; e.ActualArrival = r.ActualArrival;
+        await _db.SaveChangesAsync(ct); return await ShipmentDtoAsync(id, ct);
+    }
+
+    public async Task<bool> DeleteShipmentAsync(Guid id, CancellationToken ct)
+    {
+        var e = await _db.Shipments.FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (e is null) return false;
+        if (await _db.BillOfLadings.AnyAsync(x => x.ShipmentId == id, ct) ||
+            await _db.InboundReceipts.AnyAsync(x => x.ShipmentId == id, ct) ||
+            await _db.Cargoes.AnyAsync(x => x.ShipmentId == id, ct) ||
+            await _db.ServiceCharges.AnyAsync(x => x.ShipmentId == id, ct) ||
+            await _db.CargoDocuments.AnyAsync(x => x.ShipmentId == id, ct))
+            throw new InvalidOperationException("Lô hàng đã có dữ liệu nghiệp vụ, không thể xóa.");
+        _db.Shipments.Remove(e); await _db.SaveChangesAsync(ct); return true;
+    }
+
+    public async Task<IReadOnlyList<ContainerDto>> GetContainersAsync(CancellationToken ct) =>
+        await _db.Containers.AsNoTracking().OrderBy(x => x.ContainerNumber)
+            .Select(x => new ContainerDto(x.Id, x.ContainerNumber, x.ContainerType, x.MaxWeight,
+                x.SealNumber, x.Status, x.ArrivalDate)).ToListAsync(ct);
+
+    public async Task<ContainerDto> CreateContainerAsync(CreateContainerRequest r, CancellationToken ct)
+    {
+        ValidateCode(r.ContainerNumber);
+        if (string.IsNullOrWhiteSpace(r.ContainerType)) throw new InvalidOperationException("Loại container không được để trống.");
+        if (r.MaxWeight < 0) throw new InvalidOperationException("Trọng lượng tối đa không được âm.");
+        var number = r.ContainerNumber.Trim().ToUpperInvariant();
+        if (await _db.Containers.AnyAsync(x => x.ContainerNumber == number, ct))
+            throw new InvalidOperationException("Số container đã tồn tại.");
+        var e = new Container { ContainerNumber = number, ContainerType = r.ContainerType.Trim(),
+            MaxWeight = r.MaxWeight, SealNumber = Clean(r.SealNumber), ArrivalDate = r.ArrivalDate };
+        _db.Containers.Add(e); await _db.SaveChangesAsync(ct); return ToDto(e);
+    }
+
+    public async Task<ContainerDto?> UpdateContainerAsync(Guid id, UpdateContainerRequest r, CancellationToken ct)
+    {
+        ValidateCode(r.ContainerNumber);
+        if (string.IsNullOrWhiteSpace(r.ContainerType) || string.IsNullOrWhiteSpace(r.Status) || r.MaxWeight < 0)
+            throw new InvalidOperationException("Thông tin container không hợp lệ.");
+        var e = await _db.Containers.FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (e is null) return null;
+        var number = r.ContainerNumber.Trim().ToUpperInvariant();
+        if (await _db.Containers.AnyAsync(x => x.Id != id && x.ContainerNumber == number, ct))
+            throw new InvalidOperationException("Số container đã tồn tại.");
+        e.ContainerNumber = number; e.ContainerType = r.ContainerType.Trim(); e.MaxWeight = r.MaxWeight;
+        e.SealNumber = Clean(r.SealNumber); e.Status = r.Status.Trim(); e.ArrivalDate = r.ArrivalDate;
+        await _db.SaveChangesAsync(ct); return ToDto(e);
+    }
+
+    public async Task<bool> DeleteContainerAsync(Guid id, CancellationToken ct)
+    {
+        var e = await _db.Containers.FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (e is null) return false;
+        if (await _db.InboundReceipts.AnyAsync(x => x.ContainerId == id, ct))
+            throw new InvalidOperationException("Container đã có phiếu nhập, không thể xóa.");
+        _db.Containers.Remove(e); await _db.SaveChangesAsync(ct); return true;
+    }
+
+    public async Task<IReadOnlyList<BillOfLadingDto>> GetBillsOfLadingAsync(Guid? shipmentId, CancellationToken ct)
+    {
+        var q = _db.BillOfLadings.AsNoTracking().AsQueryable();
+        if (shipmentId.HasValue) q = q.Where(x => x.ShipmentId == shipmentId.Value);
+        return await q.OrderByDescending(x => x.CreatedAt).Select(x => new BillOfLadingDto(
+            x.Id, x.BLNumber, x.ShipmentId,
+            _db.Shipments.Where(s => s.Id == x.ShipmentId).Select(s => s.ShipmentCode).FirstOrDefault() ?? "",
+            x.Shipper, x.Consignee, x.NotifyParty, x.PortOfLoading, x.PortOfDischarge, x.IssueDate)).ToListAsync(ct);
+    }
+
+    public async Task<BillOfLadingDto> CreateBillOfLadingAsync(CreateBillOfLadingRequest r, CancellationToken ct)
+    {
+        ValidateCode(r.BLNumber);
+        if (!await _db.Shipments.AnyAsync(x => x.Id == r.ShipmentId, ct))
+            throw new InvalidOperationException("Lô hàng không tồn tại.");
+        var number = r.BLNumber.Trim();
+        if (await _db.BillOfLadings.AnyAsync(x => x.BLNumber == number, ct))
+            throw new InvalidOperationException("Số vận đơn đã tồn tại.");
+        var e = new BillOfLading { BLNumber = number, ShipmentId = r.ShipmentId, Shipper = Clean(r.Shipper),
+            Consignee = Clean(r.Consignee), NotifyParty = Clean(r.NotifyParty), PortOfLoading = Clean(r.PortOfLoading),
+            PortOfDischarge = Clean(r.PortOfDischarge), IssueDate = r.IssueDate };
+        _db.BillOfLadings.Add(e); await _db.SaveChangesAsync(ct); return await BillDtoAsync(e.Id, ct);
+    }
+
+    public async Task<BillOfLadingDto?> UpdateBillOfLadingAsync(Guid id, UpdateBillOfLadingRequest r, CancellationToken ct)
+    {
+        ValidateCode(r.BLNumber);
+        var e = await _db.BillOfLadings.FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (e is null) return null;
+        if (!await _db.Shipments.AnyAsync(x => x.Id == r.ShipmentId, ct))
+            throw new InvalidOperationException("Lô hàng không tồn tại.");
+        var number = r.BLNumber.Trim();
+        if (await _db.BillOfLadings.AnyAsync(x => x.Id != id && x.BLNumber == number, ct))
+            throw new InvalidOperationException("Số vận đơn đã tồn tại.");
+        e.BLNumber = number; e.ShipmentId = r.ShipmentId; e.Shipper = Clean(r.Shipper);
+        e.Consignee = Clean(r.Consignee); e.NotifyParty = Clean(r.NotifyParty);
+        e.PortOfLoading = Clean(r.PortOfLoading); e.PortOfDischarge = Clean(r.PortOfDischarge); e.IssueDate = r.IssueDate;
+        await _db.SaveChangesAsync(ct); return await BillDtoAsync(id, ct);
+    }
+
+    public async Task<bool> DeleteBillOfLadingAsync(Guid id, CancellationToken ct)
+    {
+        var e = await _db.BillOfLadings.FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (e is null) return false;
+        _db.BillOfLadings.Remove(e); await _db.SaveChangesAsync(ct); return true;
+    }
+
+    public async Task<IReadOnlyList<InboundReceiptDto>> GetReceiptsAsync(Guid? shipmentId, CancellationToken ct)
+    {
+        var q = _db.InboundReceipts.AsNoTracking().AsQueryable();
+        if (shipmentId.HasValue) q = q.Where(x => x.ShipmentId == shipmentId.Value);
+        return await q.OrderByDescending(x => x.ReceivedAt).Select(x => new InboundReceiptDto(
+            x.Id, x.ReceiptCode, x.ShipmentId,
+            _db.Shipments.Where(s => s.Id == x.ShipmentId).Select(s => s.ShipmentCode).FirstOrDefault() ?? "",
+            x.ContainerId, _db.Containers.Where(c => c.Id == x.ContainerId).Select(c => c.ContainerNumber).FirstOrDefault() ?? "",
+            x.ReceivedAt, x.ReceivedBy, x.Status, x.Notes)).ToListAsync(ct);
+    }
+
+    public async Task<InboundReceiptDto> CreateReceiptAsync(CreateInboundReceiptRequest r, Guid? userId, CancellationToken ct)
+    {
+        ValidateCode(r.ReceiptCode);
+        if (!await _db.Shipments.AnyAsync(x => x.Id == r.ShipmentId, ct) ||
+            !await _db.Containers.AnyAsync(x => x.Id == r.ContainerId, ct))
+            throw new InvalidOperationException("Lô hàng hoặc container không tồn tại.");
+        var code = r.ReceiptCode.Trim();
+        if (await _db.InboundReceipts.AnyAsync(x => x.ReceiptCode == code, ct))
+            throw new InvalidOperationException("Mã phiếu nhập đã tồn tại.");
+        var e = new InboundReceipt { ReceiptCode = code, ShipmentId = r.ShipmentId, ContainerId = r.ContainerId,
+            ReceivedAt = r.ReceivedAt, ReceivedBy = userId, Notes = Clean(r.Notes) };
+        _db.InboundReceipts.Add(e); await _db.SaveChangesAsync(ct); return await ReceiptDtoAsync(e.Id, ct);
+    }
+
+    public async Task<InboundReceiptDto?> UpdateReceiptAsync(Guid id, UpdateInboundReceiptRequest r, CancellationToken ct)
+    {
+        ValidateCode(r.ReceiptCode);
+        if (string.IsNullOrWhiteSpace(r.Status)) throw new InvalidOperationException("Trạng thái không được để trống.");
+        var e = await _db.InboundReceipts.FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (e is null) return null;
+        if (!await _db.Shipments.AnyAsync(x => x.Id == r.ShipmentId, ct) ||
+            !await _db.Containers.AnyAsync(x => x.Id == r.ContainerId, ct))
+            throw new InvalidOperationException("Lô hàng hoặc container không tồn tại.");
+        var code = r.ReceiptCode.Trim();
+        if (await _db.InboundReceipts.AnyAsync(x => x.Id != id && x.ReceiptCode == code, ct))
+            throw new InvalidOperationException("Mã phiếu nhập đã tồn tại.");
+        e.ReceiptCode = code; e.ShipmentId = r.ShipmentId; e.ContainerId = r.ContainerId;
+        e.ReceivedAt = r.ReceivedAt; e.Status = r.Status.Trim(); e.Notes = Clean(r.Notes);
+        await _db.SaveChangesAsync(ct); return await ReceiptDtoAsync(id, ct);
+    }
+
+    public async Task<bool> DeleteReceiptAsync(Guid id, CancellationToken ct)
+    {
+        var e = await _db.InboundReceipts.FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (e is null) return false;
+        if (await _db.CargoInspections.AnyAsync(x => x.InboundReceiptId == id, ct))
+            throw new InvalidOperationException("Phiếu nhập đã có dữ liệu kiểm tra, không thể xóa.");
+        _db.InboundReceipts.Remove(e); await _db.SaveChangesAsync(ct); return true;
+    }
+
+    public async Task<IReadOnlyList<CargoDto>> GetCargoAsync(Guid? shipmentId, CancellationToken ct)
+    {
+        var q = _db.Cargoes.AsNoTracking().AsQueryable();
+        if (shipmentId.HasValue) q = q.Where(x => x.ShipmentId == shipmentId.Value);
+        return await q.OrderBy(x => x.CargoCode).Select(x => new CargoDto(
+            x.Id, x.CargoCode, x.ShipmentId,
+            _db.Shipments.Where(s => s.Id == x.ShipmentId).Select(s => s.ShipmentCode).FirstOrDefault() ?? "",
+            x.CargoName, x.HSCode, x.Description, x.Quantity, x.Unit, x.GrossWeight, x.Volume)).ToListAsync(ct);
+    }
+
+    public async Task<CargoDto> CreateCargoAsync(CreateCargoRequest r, CancellationToken ct)
+    {
+        ValidateCode(r.CargoCode);
+        ValidateCargo(r.CargoName, r.Quantity, r.Unit, r.GrossWeight, r.Volume);
+        if (!await _db.Shipments.AnyAsync(x => x.Id == r.ShipmentId, ct))
+            throw new InvalidOperationException("Lô hàng không tồn tại.");
+        var code = r.CargoCode.Trim();
+        if (await _db.Cargoes.AnyAsync(x => x.CargoCode == code, ct))
+            throw new InvalidOperationException("Mã hàng hóa đã tồn tại.");
+        var e = new Cargo { CargoCode = code, ShipmentId = r.ShipmentId, CargoName = r.CargoName.Trim(),
+            HSCode = Clean(r.HSCode), Description = Clean(r.Description), Quantity = r.Quantity,
+            Unit = r.Unit.Trim(), GrossWeight = r.GrossWeight, Volume = r.Volume };
+        _db.Cargoes.Add(e); await _db.SaveChangesAsync(ct); return await CargoDtoAsync(e.Id, ct);
+    }
+
+    public async Task<CargoDto?> UpdateCargoAsync(Guid id, UpdateCargoRequest r, CancellationToken ct)
+    {
+        ValidateCode(r.CargoCode);
+        ValidateCargo(r.CargoName, r.Quantity, r.Unit, r.GrossWeight, r.Volume);
+        var e = await _db.Cargoes.FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (e is null) return null;
+        if (!await _db.Shipments.AnyAsync(x => x.Id == r.ShipmentId, ct))
+            throw new InvalidOperationException("Lô hàng không tồn tại.");
+        var code = r.CargoCode.Trim();
+        if (await _db.Cargoes.AnyAsync(x => x.Id != id && x.CargoCode == code, ct))
+            throw new InvalidOperationException("Mã hàng hóa đã tồn tại.");
+        e.CargoCode = code; e.ShipmentId = r.ShipmentId; e.CargoName = r.CargoName.Trim();
+        e.HSCode = Clean(r.HSCode); e.Description = Clean(r.Description); e.Quantity = r.Quantity;
+        e.Unit = r.Unit.Trim(); e.GrossWeight = r.GrossWeight; e.Volume = r.Volume;
+        await _db.SaveChangesAsync(ct); return await CargoDtoAsync(id, ct);
+    }
+
+    public async Task<bool> DeleteCargoAsync(Guid id, CancellationToken ct)
+    {
+        var e = await _db.Cargoes.FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (e is null) return false;
+        if (await _db.InventoryBalances.AnyAsync(x => x.CargoId == id, ct) ||
+            await _db.InventoryMovements.AnyAsync(x => x.CargoId == id, ct) ||
+            await _db.CargoInspections.AnyAsync(x => x.CargoId == id, ct) ||
+            await _db.OutboundOrderDetails.AnyAsync(x => x.CargoId == id, ct))
+            throw new InvalidOperationException("Hàng hóa đã phát sinh nghiệp vụ, không thể xóa.");
+        _db.Cargoes.Remove(e); await _db.SaveChangesAsync(ct); return true;
+    }
+
+    private Task<ShipmentDto> ShipmentDtoAsync(Guid id, CancellationToken ct) =>
+        _db.Shipments.Where(x => x.Id == id).Select(x => new ShipmentDto(x.Id, x.ShipmentCode, x.CustomerId,
+            _db.Customers.Where(c => c.Id == x.CustomerId).Select(c => c.CustomerCode).FirstOrDefault() ?? "",
+            _db.Customers.Where(c => c.Id == x.CustomerId).Select(c => c.CompanyName).FirstOrDefault() ?? "",
+            x.Description, x.CargoType, x.Status, x.ExpectedArrival, x.ActualArrival)).SingleAsync(ct);
+    private Task<BillOfLadingDto> BillDtoAsync(Guid id, CancellationToken ct) =>
+        _db.BillOfLadings.Where(x => x.Id == id).Select(x => new BillOfLadingDto(x.Id, x.BLNumber, x.ShipmentId,
+            _db.Shipments.Where(s => s.Id == x.ShipmentId).Select(s => s.ShipmentCode).FirstOrDefault() ?? "",
+            x.Shipper, x.Consignee, x.NotifyParty, x.PortOfLoading, x.PortOfDischarge, x.IssueDate)).SingleAsync(ct);
+    private Task<InboundReceiptDto> ReceiptDtoAsync(Guid id, CancellationToken ct) =>
+        _db.InboundReceipts.Where(x => x.Id == id).Select(x => new InboundReceiptDto(x.Id, x.ReceiptCode,
+            x.ShipmentId, _db.Shipments.Where(s => s.Id == x.ShipmentId).Select(s => s.ShipmentCode).FirstOrDefault() ?? "",
+            x.ContainerId, _db.Containers.Where(c => c.Id == x.ContainerId).Select(c => c.ContainerNumber).FirstOrDefault() ?? "",
+            x.ReceivedAt, x.ReceivedBy, x.Status, x.Notes)).SingleAsync(ct);
+    private Task<CargoDto> CargoDtoAsync(Guid id, CancellationToken ct) =>
+        _db.Cargoes.Where(x => x.Id == id).Select(x => new CargoDto(x.Id, x.CargoCode, x.ShipmentId,
+            _db.Shipments.Where(s => s.Id == x.ShipmentId).Select(s => s.ShipmentCode).FirstOrDefault() ?? "",
+            x.CargoName, x.HSCode, x.Description, x.Quantity, x.Unit, x.GrossWeight, x.Volume)).SingleAsync(ct);
+
+    private static ContainerDto ToDto(Container x) =>
+        new(x.Id, x.ContainerNumber, x.ContainerType, x.MaxWeight, x.SealNumber, x.Status, x.ArrivalDate);
+    private static string? Clean(string? x) => string.IsNullOrWhiteSpace(x) ? null : x.Trim();
+    private static void ValidateCode(string? x)
+    { if (string.IsNullOrWhiteSpace(x) || x.Trim().Length > 50) throw new InvalidOperationException("Mã không được để trống và tối đa 50 ký tự."); }
+    private static void ValidateCargo(string? name, decimal qty, string? unit, decimal? weight, decimal? volume)
+    {
+        if (string.IsNullOrWhiteSpace(name) || name.Trim().Length > 200 || string.IsNullOrWhiteSpace(unit))
+            throw new InvalidOperationException("Tên hàng và đơn vị tính không được để trống.");
+        if (qty <= 0 || weight < 0 || volume < 0) throw new InvalidOperationException("Số lượng phải lớn hơn 0; trọng lượng và thể tích không được âm.");
+    }
+}
