@@ -8,7 +8,7 @@ namespace UI.SmartCFS.API.Controllers;
 
 [ApiController]
 [Route("api/documents")]
-[Authorize]
+[Authorize(Roles = "ADMIN,MANAGER,STAFF")]
 public sealed class DocumentsController : ControllerBase
 {
     private readonly IDocumentService _service;
