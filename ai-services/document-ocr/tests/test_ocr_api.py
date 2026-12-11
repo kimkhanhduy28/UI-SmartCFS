@@ -10,6 +10,7 @@ from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import app as ocr_app
+from ocr_ai import local_extraction
 
 
 class FakeOcrEngine:
@@ -55,7 +56,7 @@ class OcrEndpointTests(unittest.TestCase):
         self.fallback_patch = patch.object(
             ocr_app, "extract_with_fallback",
             return_value=(
-                ocr_app.local_extraction(
+                local_extraction(
                     "BillOfLading", 0.9,
                     {"billOfLadingNumber": "BL-TEST", "containerNumbers": [],
                      "shipper": None, "consignee": None, "packageCount": None,
