@@ -164,3 +164,26 @@ Các gói công việc chính cần hoàn thành:
 - CI #550 run `48899033857` tìm thấy fixture lỗi: `app` không export `local_extraction`; đã sửa import fixture từ `ocr_ai` trong commit `d067908`. Bắt buộc đợi CI chạy lại trước khi coi test pass.
 - Việc tiếp theo: kiểm chứng CI trên HEAD; sửa test nếu còn lỗi; sau đó kiểm tra mapping Python → .NET AIRequest/AIResult → UI, rồi xử lý page-aware extraction và bộ chứng từ CFS/LCL ẩn danh.
 - Không dùng % tổng thể để đo tiến độ chu kỳ; giữ mốc 57% tạm thời đến khi audit trọng số. Không merge PR #3.
+
+
+## Bổ sung vận hành bắt buộc – chống lặp kiểm tra (12/12/2026 UTC+7)
+
+User phản ánh nhiều giờ bị tiêu tốn vì mỗi lần bị ngắt quãng lại phải lặp lại các bước kiểm tra, làm dự án không tiến đến hoàn thành. Từ đây AI tiếp quản phải tuân thủ:
+- Không chạy lại CI/test đã pass nếu source trong phạm vi đó không thay đổi.
+- Lưu bằng chứng theo cặp commit SHA + CI run ID; test pass trên SHA cũ không chứng minh SHA mới.
+- Test-only change: ưu tiên job test liên quan; frontend-only: frontend; backend-only: .NET và MySQL nếu có thay đổi DB; full CI chỉ khi thay đổi cross-module/contract/dependency/migration/workflow/integration.
+- Chỉ poll run hiện hành và dừng khi có kết quả cuối; không lặp poll các run cũ.
+- Nếu workflow không trigger, xác minh event/SHA một lần, ghi rõ trạng thái và xử lý nguyên nhân; không tạo vòng kiểm tra vô tận.
+- Mỗi luồng nghiệp vụ phải có Definition of Done, bằng chứng pass, rồi đánh dấu đóng và chuyển việc tiếp theo.
+- Mỗi lần kết thúc phải cập nhật cả hai file, bao gồm HEAD, run ID, test count, kết quả, việc chưa xong và hành động kế tiếp.
+
+### Bằng chứng CI gần nhất
+- CI #552 / run `48899096568`, commit `d067908d131f5d425733ed9c6e624487327f9a7f`: React PASS; Python 22 tests PASS; .NET restore/build/test + MySQL migration PASS.
+- Commit mới hơn `151f5abd673916e2f70172e0d0110ff4f980bda4` bổ sung 3 test: PDF >15 pages, TIFF >15 frames, blank OCR -> HTTP 422. Chưa có CI run xác nhận các test mới.
+- PR #3 vẫn Open + Draft, chưa merge; HEAD `151f5abd673916e2f70172e0d0110ff4f980bda4`, mergeable true ở lần kiểm tra gần nhất.
+
+### Kế hoạch tiếp theo
+1. Chỉ xác nhận test Python mới trên commit `151f5ab`; không chạy lại .NET/React trừ khi CI cần do trigger toàn workflow.
+2. Sau khi test pass, chuyển sang hợp đồng OCR Python → DocumentOcrController/AIRequest/AIResult → DocumentOcrPanel. Ưu tiên kiểm tra response HTTP lỗi, provider/model/warnings, history requestId và review linkage.
+3. Tiếp theo mới xử lý chunk/page-aware extraction; tránh thay đổi nhiều tầng cùng lúc.
+4. Giữ các bằng chứng CI #552 cho `d067908`; không xóa hoặc thay thế bằng kết quả mới không cùng SHA.
