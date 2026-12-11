@@ -27,6 +27,7 @@ public partial class CargoHandoverOrderUniqueness : Migration
 
         migrationBuilder.CreateIndex(
             name: "IX_CargoHandovers_OutboundOrderId",
-            table: "CargoHandovers");
+            table: "CargoHandovers",
+            column: "OutboundOrderId");
     }
 }
