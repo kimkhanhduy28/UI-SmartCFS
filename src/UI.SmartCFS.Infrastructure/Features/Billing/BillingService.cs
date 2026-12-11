@@ -65,7 +65,7 @@ public sealed class BillingService : IBillingService
     {
         Code(r.InvoiceNumber);
         await using var tx = await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
-        if(r.DueDate<r.InvoiceDate||r.TaxRate<0||r.TaxRate>100||r.ServiceChargeIds is null||r.ServiceChargeIds.Count==0)throw new InvalidOperationException("Ngày hạn, thuế suất hoặc danh sách phí không hợp lệ.");
+        if(r.DueDate<r.InvoiceDate||r.ServiceChargeIds is null||r.ServiceChargeIds.Count==0)throw new InvalidOperationException("Ngày hạn, thuế suất hoặc danh sách phí không hợp lệ.");
         if(!await _db.Customers.AnyAsync(x=>x.Id==r.CustomerId,ct))throw new InvalidOperationException("Khách hàng không tồn tại.");
         if(await _db.Invoices.AnyAsync(x=>x.InvoiceNumber==r.InvoiceNumber.Trim(),ct))throw new InvalidOperationException("Số hóa đơn đã tồn tại.");
         if(r.ServiceChargeIds.Distinct().Count()!=r.ServiceChargeIds.Count)throw new InvalidOperationException("Danh sách phí bị trùng.");
