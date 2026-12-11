@@ -225,20 +225,19 @@ public sealed class DocumentOcrController : ControllerBase
                     .Where(x => x.Length > 0).Distinct().Take(50).ToList();
 
             var billMatches = string.IsNullOrWhiteSpace(blNumber)
-                ? new List<object>()
+                ? new List<OcrBillMatch>()
                 : await (from bill in _db.BillOfLadings.AsNoTracking()
                          join shipment in _db.Shipments.AsNoTracking() on bill.ShipmentId equals shipment.Id
                          where bill.BLNumber == blNumber
-                         select new { bill.Id, bill.BLNumber, bill.ShipmentId, shipment.ShipmentCode, shipment.CustomerId })
-                    .Take(10).Cast<object>().ToListAsync(ct);
+                         select new OcrBillMatch(bill.Id, bill.BLNumber, bill.ShipmentId, shipment.ShipmentCode, shipment.CustomerId))
+                    .Take(10).ToListAsync(ct);
 
-            var normalizedContainers = containerNumbers;
-            var containerMatches = normalizedContainers.Count == 0
-                ? new List<object>()
+            var containerMatches = containerNumbers.Count == 0
+                ? new List<OcrContainerMatch>()
                 : await _db.Containers.AsNoTracking()
-                    .Where(x => normalizedContainers.Contains(x.ContainerNumber.Replace(" ", "").ToUpper()))
-                    .Select(x => new { x.Id, x.ContainerNumber, x.ContainerType, x.Status })
-                    .Take(50).Cast<object>().ToListAsync(ct);
+                    .Where(x => containerNumbers.Contains(x.ContainerNumber.Replace(" ", "").ToUpper()))
+                    .Select(x => new OcrContainerMatch(x.Id, x.ContainerNumber, x.ContainerType, x.Status))
+                    .Take(50).ToListAsync(ct);
 
             var linkedShipment = document.ShipmentId.HasValue
                 ? await _db.Shipments.AsNoTracking()
@@ -261,7 +260,7 @@ public sealed class DocumentOcrController : ControllerBase
                 {
                     billMatches.Count == 0 && !string.IsNullOrWhiteSpace(blNumber) ? "Không tìm thấy vận đơn trùng số; cần nhân viên kiểm tra hoặc tạo hồ sơ vận đơn." : null,
                     containerNumbers.Count > 0 && containerMatches.Count != containerNumbers.Count ? "Một hoặc nhiều container chưa có trong danh mục; cần xác minh trước khi lập phiếu nhập." : null,
-                    document.ShipmentId.HasValue && billMatches.Count > 0 && billMatches.All(x => ((dynamic)x).ShipmentId != document.ShipmentId.Value) ? "Vận đơn khớp đang thuộc lô hàng khác với lô được liên kết trên chứng từ." : null
+                    document.ShipmentId.HasValue && billMatches.Count > 0 && billMatches.All(x => x.ShipmentId != document.ShipmentId.Value) ? "Vận đơn khớp đang thuộc lô hàng khác với lô được liên kết trên chứng từ." : null
                 }.Where(x => x is not null)
             });
         }
@@ -338,3 +337,6 @@ public sealed class DocumentOcrController : ControllerBase
 }
 
 public sealed record ReviewOcrResultRequest(Dictionary<string, string?> Fields);
+
+public sealed record OcrBillMatch(Guid Id, string BLNumber, Guid ShipmentId, string ShipmentCode, Guid CustomerId);
+public sealed record OcrContainerMatch(Guid Id, string ContainerNumber, string ContainerType, string Status);
