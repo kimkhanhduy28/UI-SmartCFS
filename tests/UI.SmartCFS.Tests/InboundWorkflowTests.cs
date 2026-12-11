@@ -777,4 +777,134 @@ public sealed class InboundWorkflowTests
         Assert.Equal(20m, lineB.ActualQuantity);
     }
 
+
+    [Fact]
+    public async Task CargoTraceabilityReturnsOnlyLinkedReceiptsAndChronologicalHistory()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<AppDbContext>().UseSqlite(connection).Options;
+        await using var db = new AppDbContext(options);
+        await db.Database.EnsureCreatedAsync();
+
+        var customer = new Customer { CustomerCode = "CUS-TRACE-001", CompanyName = "Trace customer" };
+        var shipment = new Shipment
+        {
+            ShipmentCode = "SHIP-TRACE-001",
+            CustomerId = customer.Id,
+            CargoType = "LCL"
+        };
+        var container = new Container { ContainerNumber = "CONT-TRACE-001", ContainerType = "20GP" };
+        var cargo = new Cargo
+        {
+            CargoCode = "CARGO-TRACE-001",
+            ShipmentId = shipment.Id,
+            CargoName = "Trace cargo",
+            Quantity = 12,
+            Unit = "PCS",
+            GrossWeight = 24,
+            Volume = 2
+        };
+        var earlierReceipt = new InboundReceipt
+        {
+            ReceiptCode = "RCV-TRACE-001",
+            ShipmentId = shipment.Id,
+            ContainerId = container.Id,
+            ReceivedAt = DateTime.UtcNow.AddDays(-2)
+        };
+        var laterReceipt = new InboundReceipt
+        {
+            ReceiptCode = "RCV-TRACE-002",
+            ShipmentId = shipment.Id,
+            ContainerId = container.Id,
+            ReceivedAt = DateTime.UtcNow.AddDays(-1)
+        };
+        var bill = new BillOfLading
+        {
+            BLNumber = "BL-TRACE-001",
+            ShipmentId = shipment.Id,
+            Shipper = "Trace shipper"
+        };
+        var earlierInspection = new CargoInspection
+        {
+            InspectionCode = "INSP-TRACE-001",
+            CargoId = cargo.Id,
+            InboundReceiptId = earlierReceipt.Id,
+            ExpectedQuantity = 6,
+            ActualQuantity = 6,
+            Status = "Completed",
+            InspectedAt = DateTime.UtcNow.AddDays(-2)
+        };
+        var laterInspection = new CargoInspection
+        {
+            InspectionCode = "INSP-TRACE-002",
+            CargoId = cargo.Id,
+            InboundReceiptId = laterReceipt.Id,
+            ExpectedQuantity = 6,
+            ActualQuantity = 5,
+            Status = "Completed",
+            InspectedAt = DateTime.UtcNow.AddDays(-1)
+        };
+        var discrepancy = new CargoDiscrepancy
+        {
+            DiscrepancyCode = "DISC-TRACE-001",
+            CargoInspectionId = laterInspection.Id,
+            CargoId = cargo.Id,
+            DiscrepancyType = "Quantity",
+            ExpectedQuantity = 6,
+            ActualQuantity = 5,
+            Description = "One unit short",
+            Severity = "Medium",
+            Status = "Resolved",
+            ResolvedAt = DateTime.UtcNow
+        };
+        var hold = new CargoHold
+        {
+            HoldCode = "HOLD-TRACE-001",
+            CargoId = cargo.Id,
+            HoldReason = "Quantity review",
+            Status = "Released",
+            HeldAt = DateTime.UtcNow.AddDays(-1),
+            ReleasedAt = DateTime.UtcNow
+        };
+        var earlierMovement = new InventoryMovement
+        {
+            CargoId = cargo.Id,
+            MovementType = "IN",
+            Quantity = 6,
+            ReferenceCode = earlierReceipt.ReceiptCode,
+            MovementDate = DateTime.UtcNow.AddHours(-2)
+        };
+        var laterMovement = new InventoryMovement
+        {
+            CargoId = cargo.Id,
+            MovementType = "MOVE",
+            Quantity = 6,
+            ReferenceCode = "MOVE-TRACE-001",
+            MovementDate = DateTime.UtcNow.AddHours(-1)
+        };
+
+        db.AddRange(customer, shipment, container, cargo, earlierReceipt, laterReceipt, bill,
+            earlierInspection, laterInspection, discrepancy, hold, earlierMovement, laterMovement);
+        await db.SaveChangesAsync();
+
+        var service = new InboundService(db);
+        var result = await service.GetCargoTraceabilityAsync(" CARGO-TRACE-001 ", CancellationToken.None);
+
+        Assert.NotNull(result);
+        Assert.Equal("SHIP-TRACE-001", result.Shipment.ShipmentCode);
+        Assert.Equal("BL-TRACE-001", Assert.Single(result.BillsOfLading).BLNumber);
+        Assert.Equal(new[] { "RCV-TRACE-001", "RCV-TRACE-002" },
+            result.Receipts.Select(x => x.ReceiptCode).ToArray());
+        Assert.All(result.Receipts, x => Assert.Equal("CONT-TRACE-001", x.ContainerNumber));
+        Assert.Equal(new[] { "INSP-TRACE-001", "INSP-TRACE-002" },
+            result.Inspections.Select(x => x.InspectionCode).ToArray());
+        Assert.Equal("DISC-TRACE-001", Assert.Single(result.Discrepancies).DiscrepancyCode);
+        Assert.Equal("Released", Assert.Single(result.Holds).Status);
+        Assert.Equal(new[] { "RCV-TRACE-001", "MOVE-TRACE-001" },
+            result.Movements.Select(x => x.ReferenceCode).ToArray());
+
+        Assert.Null(await service.GetCargoTraceabilityAsync("CARGO-DOES-NOT-EXIST", CancellationToken.None));
+    }
+
 }
