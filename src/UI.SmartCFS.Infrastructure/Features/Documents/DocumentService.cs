@@ -31,6 +31,19 @@ public sealed class DocumentService : IDocumentService
         if (r.ShipmentId.HasValue && !await _db.Shipments.AnyAsync(x => x.Id == r.ShipmentId, ct)) throw new InvalidOperationException("Lô hàng không tồn tại.");
         if (r.CargoId.HasValue && !await _db.Cargoes.AnyAsync(x => x.Id == r.CargoId, ct)) throw new InvalidOperationException("Hàng hóa không tồn tại.");
         if (r.OutboundOrderId.HasValue && !await _db.OutboundOrders.AnyAsync(x => x.Id == r.OutboundOrderId, ct)) throw new InvalidOperationException("Đơn xuất không tồn tại.");
+        if (r.CargoId.HasValue && r.ShipmentId.HasValue && !await _db.Cargoes.AnyAsync(
+            x => x.Id == r.CargoId && x.ShipmentId == r.ShipmentId, ct))
+            throw new InvalidOperationException("Hàng hóa không thuộc lô hàng được liên kết.");
+        if (r.CargoId.HasValue && r.OutboundOrderId.HasValue && !await _db.OutboundOrderDetails.AnyAsync(
+            x => x.OutboundOrderId == r.OutboundOrderId && x.CargoId == r.CargoId, ct))
+            throw new InvalidOperationException("Hàng hóa không thuộc đơn xuất được liên kết.");
+        if (r.ShipmentId.HasValue && r.OutboundOrderId.HasValue)
+        {
+            var shipmentCustomerId = await _db.Shipments.Where(x => x.Id == r.ShipmentId).Select(x => x.CustomerId).SingleAsync(ct);
+            var orderCustomerId = await _db.OutboundOrders.Where(x => x.Id == r.OutboundOrderId).Select(x => x.CustomerId).SingleAsync(ct);
+            if (shipmentCustomerId != orderCustomerId)
+                throw new InvalidOperationException("Lô hàng và đơn xuất không cùng khách hàng.");
+        }
         if (await _db.CargoDocuments.AnyAsync(x => x.DocumentCode == r.DocumentCode.Trim(), ct)) throw new InvalidOperationException("Mã chứng từ đã tồn tại.");
         if (r.FileSize < 0) throw new InvalidOperationException("Kích thước tệp không hợp lệ.");
         var e = new CargoDocument { DocumentCode = r.DocumentCode.Trim(), DocumentName = r.DocumentName.Trim(),
@@ -86,12 +99,14 @@ public sealed class DocumentService : IDocumentService
         if (string.IsNullOrWhiteSpace(r.FileName) || string.IsNullOrWhiteSpace(r.FilePath))
             throw new InvalidOperationException("Tên tệp và đường dẫn tệp là bắt buộc.");
         if (r.FileSize < 0) throw new InvalidOperationException("Kích thước tệp không hợp lệ.");
+        await using var tx = await _db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, ct);
         if (!await _db.CargoDocuments.AnyAsync(x => x.Id == documentId, ct)) throw new InvalidOperationException("Chứng từ không tồn tại.");
         var number = (await _db.DocumentVersions.Where(x => x.CargoDocumentId == documentId).Select(x => (int?)x.VersionNumber).MaxAsync(ct) ?? 0) + 1;
         var e = new DocumentVersion { CargoDocumentId = documentId, VersionNumber = number,
             FileName = r.FileName.Trim(), FilePath = r.FilePath.Trim(), FileSize = r.FileSize,
             FileType = Clean(r.FileType), ChangeDescription = Clean(r.ChangeDescription), UploadedBy = userId };
         _db.DocumentVersions.Add(e); await _db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
         return ToDto(e);
     }
 
