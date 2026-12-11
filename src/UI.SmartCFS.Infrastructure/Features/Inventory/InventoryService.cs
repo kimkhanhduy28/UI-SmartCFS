@@ -59,6 +59,16 @@ public sealed class InventoryService : IInventoryService
             ?? throw new InvalidOperationException("Hàng hóa không tồn tại.");
         if (await _db.CargoHolds.AnyAsync(x => x.CargoId == r.CargoId && x.Status == "Active", ct))
             throw new InvalidOperationException("Hàng hóa đang bị giữ (Cargo Hold), không thể điều chuyển.");
+        var affectedLocations = new[] { r.FromLocationId, r.ToLocationId }
+            .Where(x => x.HasValue).Select(x => x!.Value).Distinct().ToArray();
+        var hasPendingCount = await (
+            from detail in _db.InventoryCountDetails
+            join count in _db.InventoryCounts on detail.InventoryCountId equals count.Id
+            where detail.CargoId == r.CargoId && affectedLocations.Contains(detail.LocationId)
+                && count.Status == "Pending"
+            select detail.Id).AnyAsync(ct);
+        if (hasPendingCount)
+            throw new InvalidOperationException("Hàng hóa tại vị trí này đang được kiểm kê; không thể phát sinh giao dịch cho đến khi phiếu được duyệt.");
         if (r.FromLocationId.HasValue && !await _db.WarehouseLocations.AnyAsync(x => x.Id == r.FromLocationId && x.IsActive, ct))
             throw new InvalidOperationException("Vị trí nguồn không tồn tại hoặc đã ngừng hoạt động.");
         if (r.ToLocationId.HasValue && !await _db.WarehouseLocations.AnyAsync(x => x.Id == r.ToLocationId && x.IsActive, ct))
