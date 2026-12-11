@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { App, Button, Card, Col, DatePicker, Form, Input, InputNumber, Modal, Popconfirm, Row, Select, Space, Table, Tabs, Tag, Typography } from 'antd'
-import { CheckOutlined, PlusOutlined, ReloadOutlined, SearchOutlined } from '@ant-design/icons'
+import { CheckOutlined, CloseCircleOutlined, PlusOutlined, ReloadOutlined, SearchOutlined } from '@ant-design/icons'
 import axios, { type AxiosInstance } from 'axios'
 import type { ColumnsType } from 'antd/es/table'
 import dayjs from 'dayjs'
@@ -127,6 +127,16 @@ export default function InventoryPage({ client }: { client: AxiosInstance }) {
     }
   }
 
+  const cancelCount = async (id: string) => {
+    try {
+      await client.post('/inventory/counts/' + id + '/cancel')
+      message.success('Đã hủy phiếu kiểm kê; giao dịch kho được mở lại')
+      await load()
+    } catch (error) {
+      message.error(errorMessage(error, 'Không thể hủy phiếu kiểm kê'))
+    }
+  }
+
   const filteredBalances = balances.filter(x => {
     const text = [x.cargoCode, x.cargoName, x.locationCode, x.status].join(' ').toLowerCase()
     return text.includes(query.toLowerCase())
@@ -157,10 +167,13 @@ export default function InventoryPage({ client }: { client: AxiosInstance }) {
     { title: 'Kho', dataIndex: 'warehouseName' },
     { title: 'Ngày kiểm kê', dataIndex: 'countDate', render: v => v ? dayjs(String(v)).format('DD/MM/YYYY HH:mm') : '—' },
     { title: 'Số dòng', dataIndex: 'lines', render: v => Array.isArray(v) ? v.length : 0 },
-    { title: 'Trạng thái', dataIndex: 'status', render: v => <Tag color={v === 'Approved' ? 'green' : 'orange'}>{String(v)}</Tag> },
+    { title: 'Trạng thái', dataIndex: 'status', render: v => <Tag color={v === 'Approved' ? 'green' : v === 'Cancelled' ? 'default' : 'orange'}>{String(v)}</Tag> },
     { title: 'Thao tác', key: 'actions', fixed: 'right', render: (_, row) => row.status === 'Pending'
-      ? <Popconfirm title="Duyệt phiếu kiểm kê?" description="Hệ thống sẽ điều chỉnh số tồn theo số lượng thực tế." onConfirm={() => void approveCount(row.id)}><Button type="primary" size="small" icon={<CheckOutlined />}>Duyệt</Button></Popconfirm>
-      : <Tag color="success">Đã duyệt</Tag> },
+      ? <Space>
+          <Popconfirm title="Duyệt phiếu kiểm kê?" description="Hệ thống sẽ điều chỉnh số tồn theo số lượng thực tế." onConfirm={() => void approveCount(row.id)}><Button type="primary" size="small" icon={<CheckOutlined />}>Duyệt</Button></Popconfirm>
+          <Popconfirm title="Hủy phiếu kiểm kê?" description="Phiếu sẽ không còn khóa giao dịch tại các vị trí liên quan." onConfirm={() => void cancelCount(row.id)}><Button danger size="small" icon={<CloseCircleOutlined />}>Hủy</Button></Popconfirm>
+        </Space>
+      : <Tag color={row.status === 'Approved' ? 'success' : 'default'}>{row.status === 'Approved' ? 'Đã duyệt' : 'Đã hủy'}</Tag> },
   ]
 
   const totalOnHand = balances.reduce((sum, x) => sum + Number(x.quantityOnHand ?? 0), 0)
