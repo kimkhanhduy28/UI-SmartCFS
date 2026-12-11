@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using UI.SmartCFS.Application.Features.Identity.DTOs;
 using UI.SmartCFS.Application.Features.Identity.Interfaces;
 
@@ -6,6 +7,7 @@ namespace UI.SmartCFS.API.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
+[EnableRateLimiting("auth")]
 public class AuthController : ControllerBase
 {
     private readonly IAuthService _authService;
