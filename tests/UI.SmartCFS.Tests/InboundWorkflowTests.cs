@@ -168,6 +168,73 @@ public sealed class InboundWorkflowTests
 
 
     [Fact]
+    public async Task InboundReceiptSupportsMultiplePartialPutawaysUntilInspectedQuantityIsStored()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<AppDbContext>().UseSqlite(connection).Options;
+        await using var db = new AppDbContext(options);
+        await db.Database.EnsureCreatedAsync();
+
+        var customer = new Customer { CustomerCode = "CUS-PARTIAL", CompanyName = "Partial customer" };
+        var shipment = new Shipment { ShipmentCode = "SHIP-PARTIAL", CustomerId = customer.Id, CargoType = "LCL" };
+        var container = new Container { ContainerNumber = "CONT-PARTIAL", ContainerType = "20GP" };
+        var warehouse = new Warehouse { WarehouseCode = "WH-PARTIAL", WarehouseName = "Partial warehouse" };
+        var zone = new WarehouseZone { WarehouseId = warehouse.Id, ZoneCode = "Z1", ZoneName = "Zone 1" };
+        var location = new WarehouseLocation { ZoneId = zone.Id, LocationCode = "A-01", MaxWeight = 100, MaxVolume = 100 };
+        var cargo = new Cargo
+        {
+            CargoCode = "CARGO-PARTIAL", ShipmentId = shipment.Id, CargoName = "Partial cargo",
+            Quantity = 10, Unit = "PCS", GrossWeight = 10, Volume = 1
+        };
+        var receipt = new InboundReceipt
+        {
+            ReceiptCode = "RCV-PARTIAL", ShipmentId = shipment.Id, ContainerId = container.Id,
+            Status = "Pending"
+        };
+        var inspection = new CargoInspection
+        {
+            InspectionCode = "INSP-PARTIAL", CargoId = cargo.Id, InboundReceiptId = receipt.Id,
+            ExpectedQuantity = 10, ActualQuantity = 8, Status = "Completed", InspectedAt = DateTime.UtcNow
+        };
+        db.AddRange(customer, shipment, container, warehouse, zone, location, cargo, receipt, inspection);
+        await db.SaveChangesAsync();
+
+        var service = new InboundService(db);
+        var firstBatch = await service.PutawayReceiptAsync(receipt.Id,
+            new PutawayInboundReceiptRequest(new[]
+            {
+                new InboundPutawayLineRequest(cargo.Id, location.Id, 3, "First batch")
+            }), null, CancellationToken.None);
+
+        Assert.NotNull(firstBatch);
+        Assert.Equal("Partial", firstBatch.Status);
+        Assert.Equal(3m, (await db.InventoryBalances.SingleAsync()).QuantityOnHand);
+        Assert.Equal(3m, await db.InventoryMovements.Where(x => x.ReferenceCode == receipt.ReceiptCode).SumAsync(x => x.Quantity));
+
+        var secondBatch = await service.PutawayReceiptAsync(receipt.Id,
+            new PutawayInboundReceiptRequest(new[]
+            {
+                new InboundPutawayLineRequest(cargo.Id, location.Id, 5, "Second batch")
+            }), null, CancellationToken.None);
+
+        Assert.NotNull(secondBatch);
+        Assert.Equal("Stored", secondBatch.Status);
+        Assert.Equal(8m, (await db.InventoryBalances.SingleAsync()).QuantityOnHand);
+        Assert.Equal(8m, await db.InventoryMovements.Where(x => x.ReferenceCode == receipt.ReceiptCode).SumAsync(x => x.Quantity));
+        Assert.Equal(2, await db.InventoryMovements.CountAsync(x => x.ReferenceCode == receipt.ReceiptCode));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.PutawayReceiptAsync(receipt.Id,
+                new PutawayInboundReceiptRequest(new[]
+                {
+                    new InboundPutawayLineRequest(cargo.Id, location.Id, 1, "Duplicate over-receipt")
+                }), null, CancellationToken.None));
+        Assert.Equal(8m, (await db.InventoryBalances.SingleAsync()).QuantityOnHand);
+        Assert.Equal(2, await db.InventoryMovements.CountAsync(x => x.ReferenceCode == receipt.ReceiptCode));
+    }
+
+    [Fact]
     public async Task InboundReceiptCannotChangeShipmentOrContainerAfterInspectionExists()
     {
         await using var connection = new SqliteConnection("Data Source=:memory:");

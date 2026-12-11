@@ -235,7 +235,7 @@ public sealed class InboundService : IInboundService
         var receipt = await _db.InboundReceipts.FirstOrDefaultAsync(x => x.Id == id, ct);
         if (receipt is null) return null;
         if (receipt.Status == "Stored")
-            throw new InvalidOperationException("Phiếu nhập này đã được đưa hàng vào kho.");
+            throw new InvalidOperationException("Phiếu nhập này đã hoàn tất đưa toàn bộ số lượng đã kiểm đếm vào kho.");
         if (request.Lines is null || request.Lines.Count == 0)
             throw new InvalidOperationException("Phiếu đưa hàng vào kho phải có ít nhất một dòng.");
         if (request.Lines.Any(x => x.Quantity <= 0))
@@ -262,8 +262,12 @@ public sealed class InboundService : IInboundService
                 throw new InvalidOperationException("Hàng hóa chưa có kết quả kiểm đếm thực tế mới nhất đã hoàn tất cho phiếu nhập này.");
 
             var inspectedQuantity = latestInspection.ActualQuantity;
-            if (requestedQuantity > inspectedQuantity)
-                throw new InvalidOperationException("Số lượng đưa vào kho vượt số lượng đã kiểm đếm thực tế mới nhất.");
+            var alreadyPutAwayForReceipt = await _db.InventoryMovements
+                .Where(x => x.ReferenceCode == receipt.ReceiptCode &&
+                            x.CargoId == cargoGroup.Key && x.MovementType == "IN")
+                .SumAsync(x => (decimal?)x.Quantity, ct) ?? 0m;
+            if (alreadyPutAwayForReceipt + requestedQuantity > inspectedQuantity)
+                throw new InvalidOperationException("Tổng số lượng đã và đang đưa vào kho vượt số lượng kiểm đếm thực tế của phiếu nhập.");
 
             var inspectionIds = inspections.Select(x => x.Id).ToArray();
             if (await _db.CargoDiscrepancies.AnyAsync(
@@ -346,7 +350,36 @@ public sealed class InboundService : IInboundService
                 PerformedBy = userId, MovementDate = DateTime.UtcNow
             });
         }
-        receipt.Status = "Stored";
+        // A receipt may be put away in multiple batches. Keep it open until every
+        // latest completed physical inspection quantity linked to this receipt has
+        // been fully posted to inventory. Declared paperwork quantity is not used
+        // to infer the physical quantity actually received.
+        var receiptInspections = await _db.CargoInspections
+            .Where(x => x.InboundReceiptId == receipt.Id)
+            .ToListAsync(ct);
+        var latestReceiptInspections = receiptInspections
+            .GroupBy(x => x.CargoId)
+            .Select(g => g.OrderByDescending(x => x.InspectedAt ?? x.CreatedAt)
+                .ThenByDescending(x => x.CreatedAt).First())
+            .ToList();
+        var allInspectedCargoPutAway = latestReceiptInspections.Count > 0 &&
+            latestReceiptInspections.All(x => x.Status == "Completed");
+        if (allInspectedCargoPutAway)
+        {
+            foreach (var inspection in latestReceiptInspections)
+            {
+                var putAwayQuantity = await _db.InventoryMovements
+                    .Where(x => x.ReferenceCode == receipt.ReceiptCode &&
+                                x.CargoId == inspection.CargoId && x.MovementType == "IN")
+                    .SumAsync(x => (decimal?)x.Quantity, ct) ?? 0m;
+                if (putAwayQuantity < inspection.ActualQuantity)
+                {
+                    allInspectedCargoPutAway = false;
+                    break;
+                }
+            }
+        }
+        receipt.Status = allInspectedCargoPutAway ? "Stored" : "Partial";
         await _db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
         return await ReceiptDtoAsync(id, ct);
