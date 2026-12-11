@@ -25,14 +25,33 @@ public sealed class InventoryService : IInventoryService
                 x.QuantityOnHand, x.QuantityReserved, x.QuantityOnHand - x.QuantityReserved, x.Status, x.LastUpdatedAt)).ToListAsync(ct);
     }
 
-    public async Task<IReadOnlyList<InventoryMovementDto>> GetMovementsAsync(Guid? cargoId, DateTime? from, DateTime? to, CancellationToken ct)
+    public async Task<IReadOnlyList<InventoryMovementDto>> GetMovementsAsync(
+        Guid? cargoId, DateTime? from, DateTime? to, CancellationToken ct,
+        string? movementType = null, Guid? locationId = null, string? referenceCode = null)
     {
         if (from.HasValue && to.HasValue && from > to)
             throw new InvalidOperationException("Ngày bắt đầu không được sau ngày kết thúc.");
+
         var q = _db.InventoryMovements.AsNoTracking().AsQueryable();
         if (cargoId.HasValue) q = q.Where(x => x.CargoId == cargoId.Value);
         if (from.HasValue) q = q.Where(x => x.MovementDate >= from.Value);
         if (to.HasValue) q = q.Where(x => x.MovementDate <= to.Value);
+
+        var normalizedType = movementType?.Trim().ToUpperInvariant();
+        if (!string.IsNullOrWhiteSpace(normalizedType))
+        {
+            if (normalizedType is not ("IN" or "OUT" or "TRANSFER" or "ADJUSTMENT"))
+                throw new InvalidOperationException("Loại giao dịch không hợp lệ.");
+            q = q.Where(x => x.MovementType == normalizedType);
+        }
+
+        if (locationId.HasValue)
+            q = q.Where(x => x.FromLocationId == locationId.Value || x.ToLocationId == locationId.Value);
+
+        var reference = referenceCode?.Trim();
+        if (!string.IsNullOrWhiteSpace(reference))
+            q = q.Where(x => x.ReferenceCode != null && x.ReferenceCode.Contains(reference));
+
         return await q.OrderByDescending(x => x.MovementDate).Select(x => new InventoryMovementDto(
             x.Id, x.CargoId, _db.Cargoes.Where(c => c.Id == x.CargoId).Select(c => c.CargoCode).FirstOrDefault() ?? "",
             x.FromLocationId, x.FromLocationId == null ? null : _db.WarehouseLocations.Where(l => l.Id == x.FromLocationId).Select(l => l.LocationCode).FirstOrDefault(),
