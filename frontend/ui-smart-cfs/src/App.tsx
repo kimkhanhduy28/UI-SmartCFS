@@ -114,10 +114,10 @@ function Dashboard({ session, onLogout }: { session: UserSession; onLogout: () =
           </Row>
           <Card title="Tiến độ dự án" className="section-card">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 12, flexWrap: 'wrap' }}>
-              <div><Typography.Title level={2} style={{ margin: 0 }}>42%</Typography.Title><Typography.Text type="secondary">Ước tính hoàn thành theo phạm vi chức năng đã có mã nguồn</Typography.Text></div>
+              <div><Typography.Title level={2} style={{ margin: 0 }}>44%</Typography.Title><Typography.Text type="secondary">Ước tính hoàn thành theo phạm vi chức năng đã có mã nguồn</Typography.Text></div>
               <Tag color="processing">Đang phát triển</Tag>
             </div>
-            <Progress percent={42} status="active" strokeWidth={12} />
+            <Progress percent={44} status="active" strokeWidth={12} />
             <Row gutter={[12, 12]} style={{ marginTop: 12 }}>
               <Col xs={24} md={8}><div className="info-tile"><b>Đã có nền tảng</b><span>Đăng nhập, cấu trúc backend, dữ liệu nghiệp vụ và kết nối API nền tảng.</span></div></Col>
               <Col xs={24} md={8}><div className="info-tile"><b>Đang ưu tiên</b><span>Danh mục kho, nhập kho, tồn kho, điều chuyển, kiểm kê và xuất kho.</span></div></Col>
