@@ -12,7 +12,13 @@ namespace UI.SmartCFS.API.Controllers;
 public sealed class AIController : ControllerBase
 {
     private readonly IAIService _service;
-    public AIController(IAIService service)=>_service=service;
+    private readonly IAIInferenceService _inference;
+
+    public AIController(IAIService service, IAIInferenceService inference)
+    {
+        _service = service;
+        _inference = inference;
+    }
     private Guid? CurrentUserId=>Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier),out var id)?id:null;
     [HttpGet("requests")]
     public async Task<IActionResult> GetRequests([FromQuery]string? status,CancellationToken ct)=>Ok(await _service.GetRequestsAsync(status,ct));
