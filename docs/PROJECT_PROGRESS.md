@@ -1,7 +1,7 @@
 # Project Progress — U&I Smart CFS
 
 > Updated: 2026-12-12  
-> Branch: `feature/identity-auth`  
+> Branch: `feature/document-ai-ocr`  
 > Overall source-code progress estimate: **57%** (not an acceptance or production-readiness score).
 
 ## How the percentage is estimated
@@ -207,3 +207,37 @@ After an inbound receipt exists for a shipment, the bill of lading's number and 
 - .NET backend: Restore, Build, Test và MySQL migration integration đều SUCCESS.
 - Như vậy provider fallback refactor và 3 async tests đã được CI xác nhận trên source HEAD `8807e9d`. Các commit sau đó chỉ cập nhật tài liệu bàn giao.
 - OpenAI API call thật và OCR accuracy trên chứng từ CFS/LCL thực tế vẫn chưa được kiểm chứng.
+
+
+## Chu kỳ 03 – OCR endpoint integration tests và xử lý tài liệu nhiều trang
+
+**Ngày:** 12/12/2026 (UTC+7)  
+**Mục tiêu:** chuyển kiểm thử OCR từ helper/schema sang HTTP endpoint thực tế; xử lý TIFF nhiều frame và tệp lỗi an toàn.
+
+### Thay đổi đã commit
+- `ai-services/document-ocr/app.py`:
+  - Chuyển import PaddleOCR vào `get_engine()` để API có thể được import/test trong môi trường CI nhẹ; runtime PaddleOCR chỉ nạp khi có request OCR.
+  - TIFF nhiều frame được xử lý từng frame, giới hạn tối đa 15 frame tương tự PDF.
+  - Ảnh hỏng/không nhận dạng được trả HTTP 422 thay vì lỗi 500 không rõ nguyên nhân.
+  - PDF hỏng được chuyển thành HTTP 422.
+- Thêm `tests/test_ocr_api.py`: test HTTP endpoint với TestClient và OCR engine giả lập; bao phủ PDF nhiều trang, TIFF nhiều frame, ảnh đơn, ảnh/PDF hỏng, extension không hỗ trợ và upload rỗng.
+- `.github/workflows/ci.yml`: cài dependencies nhẹ cần cho API tests (FastAPI, Pillow, PyMuPDF, multipart, httpx); không cài PaddleOCR nặng vào CI.
+- Commits:
+  - `a338af9d1694f76dced927ae307f595c05759ea8` – lazy-load PaddleOCR, TIFF multi-frame và file validation.
+  - `0dd9d1d905e1869a8eed78bd6e88916ad3be5cb8` – CI dependencies.
+  - `8e3ec7257ea7fbb0038528e57388bf7e7d464d26` – endpoint test suite.
+  - `d067908d131f5d425733ed9c6e624487327f9a7f` – sửa fixture test gọi đúng `local_extraction` từ module `ocr_ai`.
+
+### Bằng chứng CI
+- CI #547, run `48898593113`, commit `748ad406`: frontend, .NET build/test/MySQL integration và Python helper tests đều SUCCESS; đây là baseline trước endpoint test suite.
+- CI #550, run `48899033857`, commit `8e3ec725`: compile và dependency installation SUCCESS; 7 endpoint tests lỗi do test fixture gọi nhầm `local_extraction` qua module `app`. Đã sửa trong commit `d067908`; **chưa có CI run xác nhận bản sửa tại thời điểm ghi log này**.
+- Không coi endpoint suite là pass cho đến khi CI chạy lại trên HEAD mới.
+
+### Còn mở – làm theo thứ tự
+1. Xác nhận CI trên HEAD `d067908d131f5d425733ed9c6e624487327f9a7f`; sửa mọi lỗi test còn lại.
+2. Thêm test giới hạn 15 trang/frame và OCR rỗng; sau đó kiểm tra OpenAI input truncation/chunk strategy.
+3. Kiểm thử mapping Python response → .NET AIRequest/AIResult → OCR history/review UI, đặc biệt response HTTP lỗi, timeout và provider/model/warnings.
+4. Kiểm thử bằng chứng từ CFS/LCL đã ẩn danh; ghi accuracy/field-level precision-recall khi có ground truth.
+5. Tiếp tục inbound/traceability acceptance và storage/finance/deployment; không dừng ở việc chỉ tăng số test OCR.
+
+**Tiến độ tổng thể:** giữ mốc nguồn-code 57% làm baseline tạm thời. Chu kỳ này chưa tự ý thay đổi %; chỉ cập nhật sau audit trọng số toàn repo. Đây không phải mức nghiệm thu hoặc production readiness.
