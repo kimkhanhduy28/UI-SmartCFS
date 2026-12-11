@@ -10,7 +10,7 @@ public sealed class DocumentOcrContractTests
     public void ReviewedContainerNumbersRemainAnArrayForReconciliation()
     {
         var normalized = OcrReviewFieldNormalizer.Normalize(
-            "containerNumbers", "MSCU1234567, TGHU7654321; mscu1234567\\n") as JsonArray;
+            "containerNumbers", "MSCU1234567, TGHU7654321; mscu1234567\n") as JsonArray;
 
         Assert.NotNull(normalized);
         Assert.Equal(new[] { "MSCU1234567", "TGHU7654321" },
