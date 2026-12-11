@@ -1,3 +1,4 @@
+using System.Data;
 using Microsoft.EntityFrameworkCore;
 using UI.SmartCFS.Application.Features.Inventory.DTOs;
 using UI.SmartCFS.Application.Features.Inventory.Interfaces;
@@ -23,30 +24,35 @@ public sealed class InventoryCountService : IInventoryCountService
     public async Task<InventoryCountDto> CreateCountAsync(CreateInventoryCountRequest r,Guid? userId,CancellationToken ct)
     {
         if(string.IsNullOrWhiteSpace(r.CountCode)||r.CountCode.Trim().Length>50)throw new InvalidOperationException("Mã kiểm kê bắt buộc và tối đa 50 ký tự.");
+        if(r.CountDate==default)throw new InvalidOperationException("Ngày kiểm kê không hợp lệ.");
         if(r.Lines is null||r.Lines.Count==0)throw new InvalidOperationException("Phiếu kiểm kê phải có ít nhất một dòng.");
         if(r.Lines.Any(x=>x.ActualQuantity<0))throw new InvalidOperationException("Số lượng thực tế không được âm.");
         if(r.Lines.GroupBy(x=>new{x.CargoId,x.LocationId}).Any(g=>g.Count()>1))throw new InvalidOperationException("Không được trùng hàng hóa và vị trí trong phiếu.");
         if(await _db.InventoryCounts.AnyAsync(x=>x.CountCode==r.CountCode.Trim(),ct))throw new InvalidOperationException("Mã kiểm kê đã tồn tại.");
-        if(!await _db.Warehouses.AnyAsync(x=>x.Id==r.WarehouseId,ct))throw new InvalidOperationException("Kho không tồn tại.");
-        if(r.LocationId.HasValue&&!await _db.WarehouseLocations.AnyAsync(x=>x.Id==r.LocationId&&x.Zone.WarehouseId==r.WarehouseId,ct))throw new InvalidOperationException("Vị trí không thuộc kho.");
+        await using var tx=await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable,ct);
+        if(!await _db.Warehouses.AnyAsync(x=>x.Id==r.WarehouseId&&x.IsActive,ct))throw new InvalidOperationException("Kho không tồn tại hoặc đã ngừng hoạt động.");
+        if(r.LocationId.HasValue&&!await _db.WarehouseLocations.AnyAsync(x=>x.Id==r.LocationId&&x.IsActive&&x.Zone.WarehouseId==r.WarehouseId,ct))throw new InvalidOperationException("Vị trí không thuộc kho hoặc đã ngừng hoạt động.");
         var count=new InventoryCount{CountCode=r.CountCode.Trim(),WarehouseId=r.WarehouseId,LocationId=r.LocationId,CountDate=r.CountDate,CreatedBy=userId,Notes=Clean(r.Notes),Status="Pending"};
         foreach(var line in r.Lines)
         {
             if(!await _db.Cargoes.AnyAsync(x=>x.Id==line.CargoId,ct))throw new InvalidOperationException("Có hàng hóa không tồn tại.");
-            var location=await _db.WarehouseLocations.Include(x=>x.Zone).FirstOrDefaultAsync(x=>x.Id==line.LocationId&&x.Zone.WarehouseId==r.WarehouseId,ct);
+            var location=await _db.WarehouseLocations.Include(x=>x.Zone).FirstOrDefaultAsync(x=>x.Id==line.LocationId&&x.IsActive&&x.Zone.WarehouseId==r.WarehouseId,ct);
             if(location is null||(r.LocationId.HasValue&&r.LocationId.Value!=line.LocationId))throw new InvalidOperationException("Vị trí kiểm kê không hợp lệ.");
+            if(await (from detail in _db.InventoryCountDetails join header in _db.InventoryCounts on detail.InventoryCountId equals header.Id where detail.CargoId==line.CargoId&&detail.LocationId==line.LocationId&&header.Status=="Pending" select detail.Id).AnyAsync(ct))
+                throw new InvalidOperationException("Hàng hóa/vị trí này đang nằm trong một phiếu kiểm kê chờ duyệt.");
             var balance=await _db.InventoryBalances.FirstOrDefaultAsync(x=>x.CargoId==line.CargoId&&x.LocationId==line.LocationId,ct);
             _db.InventoryCountDetails.Add(new InventoryCountDetail{InventoryCountId=count.Id,CargoId=line.CargoId,LocationId=line.LocationId,SystemQuantity=balance?.QuantityOnHand??0,ActualQuantity=line.ActualQuantity,Notes=Clean(line.Notes)});
         }
-        _db.InventoryCounts.Add(count);await _db.SaveChangesAsync(ct);return await DtoAsync(count.Id,ct);
+        _db.InventoryCounts.Add(count);await _db.SaveChangesAsync(ct);await tx.CommitAsync(ct);return await DtoAsync(count.Id,ct);
     }
     public async Task<InventoryCountDto?> ApproveCountAsync(Guid id,Guid? userId,CancellationToken ct)
     {
+        await using var tx=await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable,ct);
         var count=await _db.InventoryCounts.FirstOrDefaultAsync(x=>x.Id==id,ct);
         if(count is null)return null;
         if(count.Status!="Pending")throw new InvalidOperationException("Chỉ phiếu kiểm kê đang chờ mới được duyệt.");
         var lines=await _db.InventoryCountDetails.Where(x=>x.InventoryCountId==id).ToListAsync(ct);
-        await using var tx=await _db.Database.BeginTransactionAsync(ct);
+        if(lines.Count==0)throw new InvalidOperationException("Phiếu kiểm kê không có chi tiết để duyệt.");
         foreach(var line in lines)
         {
             var balance=await _db.InventoryBalances.FirstOrDefaultAsync(x=>x.CargoId==line.CargoId&&x.LocationId==line.LocationId,ct);
