@@ -174,4 +174,65 @@ public sealed class OutboundWorkflowTests
         Assert.Empty(await db.CargoHandovers.ToListAsync());
     }
 
+    [Fact]
+    public async Task ReleasingOrderDeductsPickedStockAndWritesOutboundMovementOnce()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<AppDbContext>().UseSqlite(connection).Options;
+        await using var db = new AppDbContext(options);
+        await db.Database.EnsureCreatedAsync();
+
+        var (customer, shipment, cargo, warehouse, zone, location, balance) = CreateStock();
+        balance.QuantityReserved = 6;
+        var order = new OutboundOrder
+        {
+            OrderCode = "OUT-RELEASE-001", CustomerId = customer.Id, Status = "ReadyForRelease"
+        };
+        var line = new OutboundOrderDetail
+        {
+            OutboundOrderId = order.Id, CargoId = cargo.Id,
+            RequestedQuantity = 6, ApprovedQuantity = 6, Unit = "PCS"
+        };
+        var releaseCheck = new CargoReleaseCheck
+        {
+            CheckCode = "REL-001", OutboundOrderId = order.Id, CargoId = cargo.Id,
+            CustomsCleared = true, DocumentsVerified = true, PaymentCompleted = true,
+            CargoNotOnHold = true, Status = "Passed", CheckedAt = DateTime.UtcNow
+        };
+        var pickOne = new PickingTask
+        {
+            TaskCode = "PICK-REL-001", OutboundOrderId = order.Id, CargoId = cargo.Id,
+            LocationId = location.Id, RequestedQuantity = 4, PickedQuantity = 4, Status = "Completed"
+        };
+        var pickTwo = new PickingTask
+        {
+            TaskCode = "PICK-REL-002", OutboundOrderId = order.Id, CargoId = cargo.Id,
+            LocationId = location.Id, RequestedQuantity = 2, PickedQuantity = 2, Status = "Completed"
+        };
+        db.AddRange(customer, shipment, cargo, warehouse, zone, location, balance,
+            order, line, releaseCheck, pickOne, pickTwo);
+        await db.SaveChangesAsync();
+
+        var service = new OutboundService(db);
+        var released = await service.UpdateOrderStatusAsync(
+            order.Id, "Released", null, CancellationToken.None);
+
+        Assert.NotNull(released);
+        Assert.Equal("Released", released.Status);
+        Assert.Equal(6m, released.Lines.Single().ReleasedQuantity);
+        var updatedBalance = await db.InventoryBalances.SingleAsync();
+        Assert.Equal(4m, updatedBalance.QuantityOnHand);
+        Assert.Equal(0m, updatedBalance.QuantityReserved);
+        var movement = await db.InventoryMovements.SingleAsync();
+        Assert.Equal("OUT", movement.MovementType);
+        Assert.Equal(6m, movement.Quantity);
+        Assert.Equal("OUT-RELEASE-001", movement.ReferenceCode);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.UpdateOrderStatusAsync(order.Id, "Released", null, CancellationToken.None));
+        Assert.Single(await db.InventoryMovements.ToListAsync());
+        Assert.Equal(4m, (await db.InventoryBalances.SingleAsync()).QuantityOnHand);
+    }
+
 }
