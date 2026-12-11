@@ -52,6 +52,8 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+      - name: Install Pydantic
+        run: python -m pip install pydantic==2.10.6
       - name: Compile OCR service
         run: python -m compileall -q .
       - name: Test extraction helpers
