@@ -243,6 +243,49 @@ public sealed class InventoryWorkflowTests
         Assert.Empty(await db.InventoryMovements.ToListAsync());
     }
 
+    [Fact]
+    public async Task InventoryCountCodeAndCargoLocationLinesAreUnique()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<AppDbContext>().UseSqlite(connection).Options;
+        await using var db = new AppDbContext(options);
+        await db.Database.EnsureCreatedAsync();
+
+        var (warehouse, zone, location, shipment, cargo) = CreateWarehouseCargo();
+        var first = new InventoryCount
+        {
+            CountCode = "COUNT-UNIQUE-001", WarehouseId = warehouse.Id,
+            CountDate = DateTime.UtcNow, Status = "Pending"
+        };
+        db.AddRange(warehouse, zone, location, shipment, cargo, first);
+        await db.SaveChangesAsync();
+
+        var duplicateCode = new InventoryCount
+        {
+            CountCode = first.CountCode, WarehouseId = warehouse.Id,
+            CountDate = DateTime.UtcNow, Status = "Pending"
+        };
+        db.InventoryCounts.Add(duplicateCode);
+        await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());
+        db.Entry(duplicateCode).State = EntityState.Detached;
+
+        var firstLine = new InventoryCountDetail
+        {
+            InventoryCountId = first.Id, CargoId = cargo.Id, LocationId = location.Id,
+            SystemQuantity = 0, ActualQuantity = 1
+        };
+        db.InventoryCountDetails.Add(firstLine);
+        await db.SaveChangesAsync();
+
+        db.InventoryCountDetails.Add(new InventoryCountDetail
+        {
+            InventoryCountId = first.Id, CargoId = cargo.Id, LocationId = location.Id,
+            SystemQuantity = 0, ActualQuantity = 2
+        });
+        await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());
+    }
+
     private static (Warehouse Warehouse, WarehouseZone Zone, WarehouseLocation Location, Shipment Shipment, Cargo Cargo)
         CreateWarehouseCargo()
     {
