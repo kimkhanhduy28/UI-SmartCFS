@@ -203,7 +203,7 @@ public sealed class OutboundService : IOutboundService
         if (orderId.HasValue) q = q.Where(x => x.OutboundOrderId == orderId.Value);
         return await q.OrderByDescending(x => x.CreatedAt).Select(x => new ReleaseCheckDto(x.Id, x.CheckCode,
             x.OutboundOrderId, x.CargoId, _db.Cargoes.Where(c => c.Id == x.CargoId).Select(c => c.CargoCode).FirstOrDefault() ?? "",
-            x.CustomsCleared, x.DocumentsVerified, x.PaymentCompleted, x.CargoNotOnHold, x.IsReleased,
+            x.CustomsCleared, x.DocumentsVerified, x.PaymentCompleted, x.CargoNotOnHold, (x.CustomsCleared && x.DocumentsVerified && x.PaymentCompleted && x.CargoNotOnHold),
             x.Status, x.CheckedBy, x.CheckedAt, x.Notes)).ToListAsync(ct);
     }
 
