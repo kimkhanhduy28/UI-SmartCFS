@@ -89,7 +89,7 @@ public sealed class InventoryCountService : IInventoryCountService
                 if(line.ActualQuantity<balance.QuantityReserved)throw new InvalidOperationException("Số lượng thực tế thấp hơn lượng đang được giữ; cần xử lý nhiệm vụ lấy hàng trước.");
                 balance.QuantityOnHand=line.ActualQuantity;balance.Status=line.ActualQuantity==0?"Empty":"Available";balance.LastUpdatedAt=DateTime.UtcNow;
             }
-            if(diff!=0)_db.InventoryMovements.Add(new InventoryMovement{CargoId=line.CargoId,FromLocationId=diff<0?line.LocationId:null,ToLocationId=diff>0?line.LocationId:null,MovementType="ADJUSTMENT",Quantity=Math.Abs(diff),ReferenceCode=count.CountCode,Notes="Điều chỉnh theo kiểm kê kho",PerformedBy=userId,MovementDate=DateTime.UtcNow});
+            if(diff!=0)_db.InventoryMovements.Add(new InventoryMovement{CargoId=line.CargoId,FromLocationId=diff<0?line.LocationId:null,ToLocationId=diff>0?line.LocationId:null,MovementType="ADJUSTMENT",Quantity=Math.Abs(diff),ReferenceCode=count.CountCode,Notes=string.IsNullOrWhiteSpace(line.Notes)?"Điều chỉnh theo kiểm kê kho":$"Điều chỉnh theo kiểm kê kho: {line.Notes.Trim()}",PerformedBy=userId,MovementDate=DateTime.UtcNow});
         }
         count.Status="Approved";count.ApprovedBy=userId;
         await _db.SaveChangesAsync(ct);await tx.CommitAsync(ct);return await DtoAsync(id,ct);
