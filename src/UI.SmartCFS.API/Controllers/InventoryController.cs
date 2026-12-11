@@ -18,7 +18,7 @@ public sealed class InventoryController : ControllerBase
     public async Task<IActionResult> GetBalances([FromQuery] Guid? locationId, [FromQuery] Guid? cargoId, CancellationToken ct) =>
         Ok(await _service.GetBalancesAsync(locationId, cargoId, ct));
 
-    [HttpGet("movements")]
+    [HttpGet("summary")]\n    public async Task<IActionResult> GetSummary([FromQuery] Guid? warehouseId, CancellationToken ct) =>\n        Ok(await _service.GetSummaryAsync(warehouseId, ct));\n\n    [HttpGet("movements")]
     public async Task<IActionResult> GetMovements([FromQuery] Guid? cargoId, [FromQuery] DateTime? from,
         [FromQuery] DateTime? to, CancellationToken ct)
     {
