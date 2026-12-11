@@ -77,6 +77,34 @@ public sealed class BillingService : IBillingService
         var q=_db.Invoices.AsNoTracking().AsQueryable();if(customerId.HasValue)q=q.Where(x=>x.CustomerId==customerId);if(!string.IsNullOrWhiteSpace(status))q=q.Where(x=>x.Status==status);
         return await q.OrderByDescending(x=>x.InvoiceDate).Select(x=>new InvoiceDto(x.Id,x.InvoiceNumber,x.CustomerId,_db.Customers.Where(c=>c.Id==x.CustomerId).Select(c=>c.CompanyName).FirstOrDefault()??"",x.InvoiceDate,x.DueDate,x.Subtotal,x.TaxAmount,x.TotalAmount,x.PaidAmount,x.OutstandingAmount,x.Currency,x.Status,x.Notes)).ToListAsync(ct);
     }
+    public async Task<InvoiceDetailDto?> GetInvoiceDetailAsync(Guid invoiceId, CancellationToken ct)
+    {
+        var invoice = await _db.Invoices.AsNoTracking()
+            .Where(x => x.Id == invoiceId)
+            .Select(x => new InvoiceDto(x.Id,x.InvoiceNumber,x.CustomerId,
+                _db.Customers.Where(c=>c.Id==x.CustomerId).Select(c=>c.CompanyName).FirstOrDefault()??"",
+                x.InvoiceDate,x.DueDate,x.Subtotal,x.TaxAmount,x.TotalAmount,x.PaidAmount,
+                x.OutstandingAmount,x.Currency,x.Status,x.Notes))
+            .SingleOrDefaultAsync(ct);
+        if (invoice is null) return null;
+
+        var lines = await (from detail in _db.InvoiceDetails.AsNoTracking()
+            join charge in _db.ServiceCharges.AsNoTracking() on detail.ServiceChargeId equals charge.Id
+            join service in _db.ServiceTypes.AsNoTracking() on charge.ServiceTypeId equals service.Id
+            where detail.InvoiceId == invoiceId
+            orderby detail.CreatedAt, detail.Id
+            select new InvoiceDetailLineDto(detail.Id, detail.ServiceChargeId,
+                charge.ChargeCode, service.ServiceName, detail.Description, detail.Quantity,
+                detail.UnitPrice, detail.Subtotal, detail.TaxAmount, detail.TotalAmount))
+            .ToListAsync(ct);
+        var payments = await _db.Payments.AsNoTracking().Where(x=>x.InvoiceId==invoiceId)
+            .OrderByDescending(x=>x.PaymentDate)
+            .Select(x=>new PaymentDto(x.Id,x.PaymentCode,x.InvoiceId,x.Amount,x.PaymentMethod,
+                x.TransactionReference,x.Currency,x.Status,x.PaymentDate,x.ReceivedBy,x.Notes))
+            .ToListAsync(ct);
+        return new InvoiceDetailDto(invoice, lines, payments);
+    }
+
     public async Task<InvoiceDto> CreateInvoiceAsync(CreateInvoiceRequest r,Guid? userId,CancellationToken ct)
     {
         Code(r.InvoiceNumber);
