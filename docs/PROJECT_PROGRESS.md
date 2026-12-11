@@ -193,3 +193,17 @@ After an inbound receipt exists for a shipment, the bill of lading's number and 
 - CI #522 (run `48898102694`, commit `531ebb4`, trước source fallback changes): React + Python SUCCESS; backend đang chạy ở lần poll gần nhất.
 - CI #520 (run `48897955443`, commit `f2ed6fc`, trước source fallback changes): cả React, .NET build/test/MySQL và Python OCR SUCCESS.
 - **Không lấy CI #520/#522/#524 làm bằng chứng cho commits `ea84b48`–`8807e9d`.** Cần trigger CI đúng HEAD và xác nhận test count 15.
+
+
+### Kết quả cuối CI #533 – source fallback tests đã được xác nhận
+
+- Run: https://github.com/kimkhanhduy28/UI-SmartCFS/actions/runs/48898262658
+- Commit được kiểm tra: `8807e9d06079bf4bdf03dc447aba6d64481e07a9`.
+- React frontend: SUCCESS.
+- Python OCR: SUCCESS, **15/15 tests**. Log xác nhận ba test mới:
+  - `test_missing_key_uses_rules_without_calling_openai`
+  - `test_openai_success_returns_validated_ai_extraction`
+  - `test_openai_timeout_preserves_rule_result_and_safe_warning`
+- .NET backend: Restore, Build, Test và MySQL migration integration đều SUCCESS.
+- Như vậy provider fallback refactor và 3 async tests đã được CI xác nhận trên source HEAD `8807e9d`. Các commit sau đó chỉ cập nhật tài liệu bàn giao.
+- OpenAI API call thật và OCR accuracy trên chứng từ CFS/LCL thực tế vẫn chưa được kiểm chứng.
