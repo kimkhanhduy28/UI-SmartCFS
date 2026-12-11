@@ -21,7 +21,6 @@ src/
   UI.SmartCFS.Domain/          # Domain entities
   UI.SmartCFS.Infrastructure/  # EF Core, persistence, service implementations
 frontend/ui-smart-cfs/         # React application
-tests/                         # Automated tests
 ai-services/                   # Future AI model services
 docs/                          # Architecture and requirements
 ```
@@ -41,7 +40,7 @@ Theo dõi tiến độ triển khai và các tiêu chí nghiệm thu tại [docs
 - Documents: hồ sơ chứng từ, xác minh và lịch sử phiên bản.
 - Billing: danh mục dịch vụ, bảng giá, phí, hóa đơn và thanh toán.
 - AI: quản lý yêu cầu AI, kết quả và cảnh báo.
-- Audit: nhật ký các thao tác ghi dữ liệu qua API.
+- Reports & Audit: báo cáo tồn kho/sức chứa theo kho và vị trí, nhật ký thao tác ADMIN.
 
 ## Cấu hình bí mật
 
@@ -91,4 +90,5 @@ Mặc định frontend gọi API tại `http://localhost:5298/api`. Có thể gh
 - API quản trị Identity và Audit giới hạn ADMIN.
 - Các API AI hiện quản lý vòng đời request/result/alert; chưa tự gọi mô hình AI hoặc nhà cung cấp inference.
 - Document API hiện quản lý metadata, xác minh và version metadata; chưa tích hợp object storage/file upload.
+- Báo cáo tải trọng/thể tích hiện ước tính theo tỷ lệ số lượng hàng, không phải dữ liệu cảm biến thực tế.
 - Cần chạy build, integration tests, security review và kiểm thử nghiệp vụ với dữ liệu mẫu trước khi triển khai production.
