@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 import os
 from typing import Any
 
@@ -29,7 +28,6 @@ async def extract_with_openai(ocr_text: str) -> tuple[AIExtraction, str]:
 
     from openai import AsyncOpenAI
 
-    client = AsyncOpenAI(api_key=api_key)
     model = os.getenv("OPENAI_MODEL", "gpt-4.1-mini")
     # OpenAI strict structured outputs require every object property to be
     # required and every object to disallow additional properties. Optional
@@ -79,8 +77,9 @@ async def extract_with_openai(ocr_text: str) -> tuple[AIExtraction, str]:
             },
         },
     }
-    completion = await client.chat.completions.create(
-        model=model,
+    async with AsyncOpenAI(api_key=api_key) as client:
+        completion = await client.chat.completions.create(
+            model=model,
         temperature=0,
         max_completion_tokens=1600,
         messages=[
@@ -104,6 +103,18 @@ async def extract_with_openai(ocr_text: str) -> tuple[AIExtraction, str]:
         },
     )
     content = completion.choices[0].message.content
+    if not content:
+        raise ValueError("OpenAI returned an empty structured extraction")
+    return AIExtraction.model_validate_json(content), model
+
+
+def local_extraction(document_type: str, confidence: float, fields: dict[str, Any]) -> AIExtraction:
+    return AIExtraction(
+        documentType=document_type,
+        documentTypeConfidence=confidence,
+        extractedFields=ExtractedFields.model_validate(fields),
+        confidenceByField={},
+    )        content = completion.choices[0].message.content
     if not content:
         raise ValueError("OpenAI returned an empty structured extraction")
     return AIExtraction.model_validate_json(content), model
