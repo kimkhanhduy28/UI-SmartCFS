@@ -10,6 +10,7 @@ public interface IOutboundService
     Task<IReadOnlyList<PickingTaskDto>> GetPickingTasksAsync(Guid? orderId, string? status, CancellationToken ct);
     Task<PickingTaskDto> CreatePickingTaskAsync(CreatePickingTaskRequest request, CancellationToken ct);
     Task<PickingTaskDto?> CompletePickingTaskAsync(Guid id, CompletePickingTaskRequest request, Guid? userId, CancellationToken ct);
+    Task<PickingTaskDto?> CancelPickingTaskAsync(Guid id, Guid? userId, CancellationToken ct);
     Task<IReadOnlyList<OutboundInspectionDto>> GetInspectionsAsync(Guid? orderId, CancellationToken ct);
     Task<OutboundInspectionDto> CreateInspectionAsync(CreateOutboundInspectionRequest request, Guid? userId, CancellationToken ct);
     Task<IReadOnlyList<ReleaseCheckDto>> GetReleaseChecksAsync(Guid? orderId, CancellationToken ct);
