@@ -18,13 +18,14 @@ const menuItems = [
   { key: 'outbound', icon: <TruckOutlined />, label: 'Xuất hàng' },
   { key: 'documents', icon: <FileProtectOutlined />, label: 'Chứng từ' },
   { key: 'billing', icon: <CreditCardOutlined />, label: 'Tài chính' },
+  { key: 'ai', icon: <BarChartOutlined />, label: 'AI & Cảnh báo' },
   { key: 'reports', icon: <BarChartOutlined />, label: 'Báo cáo' },
   { key: 'settings', icon: <SettingOutlined />, label: 'Quản trị' },
 ]
 const endpointMap: Record<string, string> = {
-  master: '/master-data/customers', inbound: '/inbound/shipments', inventory: '/inventory/balances',
+  master: '/master-data/warehouses', inbound: '/inbound/shipments', inventory: '/inventory/balances',
   inspection: '/inspection/cargo-inspections', outbound: '/outbound/orders', documents: '/documents',
-  billing: '/billing/invoices', ai: '/ai/requests',
+  billing: '/billing/invoices', ai: '/ai/requests', reports: '/audit/logs', settings: '/identity/users',
 }
 const titleMap: Record<string, string> = Object.fromEntries(menuItems.map(x => [x.key, x.label]))
 
