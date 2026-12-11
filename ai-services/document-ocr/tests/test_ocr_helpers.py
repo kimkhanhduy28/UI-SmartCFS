@@ -8,7 +8,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from ocr_helpers import detect_type, extract_fields, first
 from ocr_schema import AIExtraction, ExtractedFields, OcrResponse
-from ocr_ai import openai_is_configured, local_extraction
+from ocr_ai import openai_is_configured, local_extraction, _strict_response_schema
 
 
 class OcrHelperTests(unittest.TestCase):
@@ -149,6 +149,17 @@ MEASUREMENT: 12.5 CBM
                 "extractedFields": {},
                 "confidenceByField": {},
             })
+
+    def test_openai_json_schema_is_strict_and_requires_all_fields(self):
+        schema = _strict_response_schema()
+        self.assertFalse(schema["additionalProperties"])
+        self.assertEqual(set(schema["properties"]), set(schema["required"]))
+        extracted = schema["properties"]["extractedFields"]
+        self.assertFalse(extracted["additionalProperties"])
+        self.assertEqual(set(extracted["properties"]), set(extracted["required"]))
+        self.assertEqual(["string", "null"], extracted["properties"]["shipper"]["type"])
+        confidence = schema["properties"]["confidenceByField"]
+        self.assertEqual(set(confidence["properties"]), set(confidence["required"]))
 
     def test_first_returns_none_when_pattern_does_not_match(self):
         self.assertIsNone(first([r"SHIPPER\s*[:\n]+([^\n]+)"], "NO PARTY DATA"))
