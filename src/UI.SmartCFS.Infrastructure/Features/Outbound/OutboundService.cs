@@ -95,7 +95,7 @@ public sealed class OutboundService : IOutboundService
             var checks = await _db.CargoReleaseChecks.Where(x => x.OutboundOrderId == id).ToListAsync(ct);
             if (lineCargoIds.Any(cid => !checks.Any(ch => ch.CargoId == cid && ch.CustomsCleared && ch.DocumentsVerified && ch.PaymentCompleted && ch.CargoNotOnHold)))
                 throw new InvalidOperationException("Chưa đủ điều kiện thông quan, chứng từ, thanh toán hoặc hàng đang bị giữ.");
-            if (await _db.PickingTasks.AnyAsync(x => x.OutboundOrderId == id && x.Status is not ("Completed" or "Cancelled"), ct))
+            if (await _db.PickingTasks.AnyAsync(x => x.OutboundOrderId == id && (x.Status != "Completed" && x.Status != "Cancelled"), ct))
                 throw new InvalidOperationException("Vẫn còn nhiệm vụ lấy hàng chưa hoàn tất.");
             foreach (var line in await _db.OutboundOrderDetails.Where(x => x.OutboundOrderId == id).ToListAsync(ct))
             {
@@ -183,7 +183,7 @@ public sealed class OutboundService : IOutboundService
         if (await _db.CargoHolds.AnyAsync(x => x.CargoId == r.CargoId && x.Status == "Active", ct))
             throw new InvalidOperationException("Hàng hóa đang bị giữ.");
         var alreadyPicked = await _db.PickingTasks.Where(x => x.OutboundOrderId == r.OutboundOrderId && x.CargoId == r.CargoId && x.Status == "Completed").SumAsync(x => x.PickedQuantity, ct);
-        var pending = await _db.PickingTasks.Where(x => x.OutboundOrderId == r.OutboundOrderId && x.CargoId == r.CargoId && x.Status is not ("Completed" or "Cancelled")).SumAsync(x => x.RequestedQuantity, ct);
+        var pending = await _db.PickingTasks.Where(x => x.OutboundOrderId == r.OutboundOrderId && x.CargoId == r.CargoId && (x.Status != "Completed" && x.Status != "Cancelled")).SumAsync(x => x.RequestedQuantity, ct);
         if (alreadyPicked + pending + r.RequestedQuantity > detail.ApprovedQuantity)
             throw new InvalidOperationException("Tổng số lượng lấy vượt số lượng đã duyệt.");
         balance.QuantityReserved += r.RequestedQuantity; balance.LastUpdatedAt = DateTime.UtcNow;
