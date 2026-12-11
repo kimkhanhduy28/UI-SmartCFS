@@ -428,7 +428,8 @@ public sealed class DocumentOcrController : ControllerBase
     }
 }
 
-public sealed record ReviewOcrResultRequest(Dictionary<string, string?> Fields);\npublic sealed record CreateOcrInboundDraftRequest(Guid ShipmentId, Guid ContainerId);
+public sealed record ReviewOcrResultRequest(Dictionary<string, string?> Fields);
+public sealed record CreateOcrInboundDraftRequest(Guid ShipmentId, Guid ContainerId);
 
 public sealed record OcrBillMatch(Guid Id, string BLNumber, Guid ShipmentId, string ShipmentCode, Guid CustomerId);
 public sealed record OcrContainerMatch(Guid Id, string ContainerNumber, string ContainerType, string Status);
