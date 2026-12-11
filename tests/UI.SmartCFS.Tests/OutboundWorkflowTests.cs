@@ -334,6 +334,54 @@ public sealed class OutboundWorkflowTests
     }
 
     [Fact]
+    public async Task ReleasingOrderRollsBackAllStockWhenLaterPickHasInsufficientReservation()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<AppDbContext>().UseSqlite(connection).Options;
+        await using var db = new AppDbContext(options);
+        await db.Database.EnsureCreatedAsync();
+
+        var (customer, shipment, cargo, warehouse, zone, location, balance) = CreateStock();
+        balance.QuantityReserved = 5;
+        var order = new OutboundOrder
+        {
+            OrderCode = "OUT-RELEASE-ATOMIC", CustomerId = customer.Id, Status = "ReadyForRelease"
+        };
+        var line = new OutboundOrderDetail
+        {
+            OutboundOrderId = order.Id, CargoId = cargo.Id,
+            RequestedQuantity = 6, ApprovedQuantity = 6, Unit = "PCS"
+        };
+        var firstPick = new PickingTask
+        {
+            TaskCode = "PICK-ATOMIC-001", OutboundOrderId = order.Id, CargoId = cargo.Id,
+            LocationId = location.Id, RequestedQuantity = 3, PickedQuantity = 3, Status = "Completed"
+        };
+        var secondPick = new PickingTask
+        {
+            TaskCode = "PICK-ATOMIC-002", OutboundOrderId = order.Id, CargoId = cargo.Id,
+            LocationId = location.Id, RequestedQuantity = 3, PickedQuantity = 3, Status = "Completed"
+        };
+        db.AddRange(customer, shipment, cargo, warehouse, zone, location, balance,
+            order, line, firstPick, secondPick);
+        await db.SaveChangesAsync();
+
+        var service = new OutboundService(db);
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.UpdateOrderStatusAsync(order.Id, "Released", null, CancellationToken.None));
+
+        await db.Entry(order).ReloadAsync();
+        await db.Entry(balance).ReloadAsync();
+        await db.Entry(line).ReloadAsync();
+        Assert.Equal("ReadyForRelease", order.Status);
+        Assert.Equal(10m, balance.QuantityOnHand);
+        Assert.Equal(5m, balance.QuantityReserved);
+        Assert.Equal(0m, line.ReleasedQuantity);
+        Assert.Empty(await db.InventoryMovements.ToListAsync());
+    }
+
+    [Fact]
     public async Task QuantityMismatchCannotPassOutboundInspectionOrAdvanceOrder()
     {
         await using var connection = new SqliteConnection("Data Source=:memory:");
