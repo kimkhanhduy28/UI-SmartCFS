@@ -112,3 +112,26 @@ def local_extraction(document_type: str, confidence: float, fields: dict[str, An
         extractedFields=ExtractedFields.model_validate(fields),
         confidenceByField={},
     )
+
+
+async def extract_with_fallback(
+    ocr_text: str,
+    document_type: str,
+    confidence: float,
+    fields: dict[str, Any],
+) -> tuple[AIExtraction, str, str | None, list[str]]:
+    """Prefer OpenAI when configured, but preserve rule-based results on any provider failure."""
+    fallback = local_extraction(document_type, confidence, fields)
+    if not openai_is_configured():
+        return fallback, "rules", None, []
+
+    try:
+        extraction, model = await extract_with_openai(ocr_text)
+        return extraction, "openai", model, []
+    except Exception as exc:
+        # Do not expose provider exception messages; they may contain request details.
+        warning = (
+            f"OpenAI extraction unavailable ({type(exc).__name__}); "
+            "rule-based extraction was used."
+        )
+        return fallback, "rules", None, [warning]
