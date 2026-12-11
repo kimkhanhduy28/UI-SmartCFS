@@ -26,12 +26,12 @@ public sealed class AuthWorkflowTests
         db.AddRange(customerRole, adminRole);
         await db.SaveChangesAsync();
 
-        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        var config = new ConfigurationManager
         {
             ["Jwt:Key"] = Convert.ToBase64String(new byte[32]),
             ["Jwt:Issuer"] = "UI.SmartCFS.Tests",
             ["Jwt:Audience"] = "UI.SmartCFS.Tests"
-        }).Build();
+        };
 
         var service = new AuthService(db, config);
         const string password = "StrongPass123";
