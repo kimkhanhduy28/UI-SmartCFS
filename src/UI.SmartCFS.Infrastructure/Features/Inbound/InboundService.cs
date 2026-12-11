@@ -217,10 +217,11 @@ public sealed class InboundService : IInboundService
             var location = await _db.WarehouseLocations.Include(x => x.Zone)
                 .FirstOrDefaultAsync(x => x.Id == line.LocationId && x.IsActive, ct)
                 ?? throw new InvalidOperationException("Vị trí lưu trữ không tồn tại hoặc đã ngừng hoạt động.");
+            var cargoPutawayTotal = request.Lines.Where(x => x.CargoId == line.CargoId).Sum(x => x.Quantity);
             var alreadyStored = await _db.InventoryMovements
                 .Where(x => x.CargoId == line.CargoId && x.MovementType == "IN")
                 .SumAsync(x => (decimal?)x.Quantity, ct) ?? 0m;
-            if (alreadyStored + line.Quantity > cargo.Quantity)
+            if (alreadyStored + cargoPutawayTotal > cargo.Quantity)
                 throw new InvalidOperationException($"Số lượng nhập kho của {cargo.CargoCode} vượt số lượng khai báo trên lô hàng.");
             var balance = await _db.InventoryBalances.FirstOrDefaultAsync(
                 x => x.CargoId == line.CargoId && x.LocationId == line.LocationId, ct);
