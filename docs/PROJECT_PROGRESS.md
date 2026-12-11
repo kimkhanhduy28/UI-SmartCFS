@@ -68,3 +68,8 @@ The API-host authorization test suite is now verified in CI on commit `6e974ce9`
 
 
 MySQL 8 integration runs in GitHub Actions against a dedicated disposable service database. The initial migration test passed on commit `7955b54b`. The strengthened integration test passed on commit `437583ff`: it verifies both migrations on a fresh database, exact ordered columns and `NON_UNIQUE = 0` for the `InventoryCounts.CountCode` and `InventoryCountDetails(InventoryCountId, CargoId, LocationId)` indexes, actual rejection of duplicate CountCode and duplicate cargo/location lines by MySQL, and idempotence of a second migration pass. The same CI run passed frontend build, backend build, all **47 SQLite/API tests** and **1 MySQL integration test** (0 failed, 0 skipped). This confirms database-level uniqueness and migration behavior on MySQL 8; concurrent stock-write safety under simultaneous multi-connection load remains unverified.
+
+
+The latest MySQL 8 integration run for commit `ab287875` passed frontend build, backend build, all **47 SQLite/API tests** and **2 MySQL integration tests** (0 failed, 0 skipped). In addition to the migration/unique-index checks above, the new two-connection picking test starts two simultaneous reservations of 6 units against 10 available units. Exactly one reservation succeeds; the persisted balance remains 10 on hand, 6 reserved and 4 available, with exactly one picking task. This is focused concurrency evidence for picking reservations on MySQL 8, not a general load test or proof that every stock-writing path is race-free.
+
+A non-functional test cleanup also replaces a filtered LINQ call to `Assert.Single` with xUnit's predicate overload to remove analyzer warning xUnit2031.
