@@ -207,8 +207,12 @@ public sealed class MasterDataService : IMasterDataService
         if (hasOperationalHistory && e.ZoneId != r.ZoneId)
             throw new InvalidOperationException("Không thể chuyển vị trí sang khu vực khác sau khi đã phát sinh nghiệp vụ; hãy tạo vị trí mới.");
         if (!r.IsActive && (balances.Any(x => x.QuantityOnHand > 0) ||
-            await _db.PickingTasks.AnyAsync(x => x.LocationId == id && x.Status != "Completed", ct)))
-            throw new InvalidOperationException("Không thể ngừng vị trí đang chứa hàng hoặc còn nhiệm vụ lấy hàng.");
+            await _db.PickingTasks.AnyAsync(x => x.LocationId == id && x.Status != "Completed", ct) ||
+            await (from detail in _db.InventoryCountDetails
+                   join count in _db.InventoryCounts on detail.InventoryCountId equals count.Id
+                   where detail.LocationId == id && count.Status == "Pending"
+                   select detail.Id).AnyAsync(ct)))
+            throw new InvalidOperationException("Không thể ngừng vị trí đang chứa hàng, còn nhiệm vụ lấy hàng hoặc đang được kiểm kê.");
         e.ZoneId = r.ZoneId; e.LocationCode = code; e.Description = Clean(r.Description);
         e.MaxWeight = r.MaxWeight; e.MaxVolume = r.MaxVolume; e.IsActive = r.IsActive;
         await _db.SaveChangesAsync(ct); return await GetLocationDtoAsync(id, ct);
