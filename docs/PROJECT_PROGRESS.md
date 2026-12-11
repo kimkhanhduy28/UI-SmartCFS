@@ -14,7 +14,7 @@ The estimate is a planning indicator based on visible implementation breadth. A 
 | Identity and access | Authentication and role/permission foundations present | Login, authorization and negative permission tests |
 | Master data | Frontend page and API integration present | CRUD integration tests and validation |
 | Inbound | Shipment/container/BOL/receipt/cargo screens; receipt putaway API added | Verify DTO mapping, transactional putaway and duplicate prevention |
-| Inventory | Balance/movement UI and count workflow UI present | Verify movement DTOs, count approval and stock invariants |
+| Inventory | Balance/movement/count UI present; capacity checks, serializable movement/count transactions, pending-count stock freeze, approval adjustments and reserved-stock guard implemented | Verify full UI/API workflows, concurrency behavior and stock invariants with integration tests |
 | Inspection | Backend foundation present; frontend workflow page connected, integration tests pending | Inspection/discrepancy/hold end-to-end flow |
 | Outbound | Backend workflow and frontend order, picking, inspection, release-check and handover screens connected | Verify full reservation-to-handover flow, stock invariants and integration tests |
 | Documents | Backend metadata foundation present; frontend workflow incomplete | Upload/storage, verification and version lifecycle |
@@ -46,4 +46,4 @@ The estimate is a planning indicator based on visible implementation breadth. A 
 
 ## Current caveat
 
-The progress bar shown on the dashboard is an estimate of implementation breadth only. It must not be interpreted as a verified percentage of working or production-ready functionality. The repository's CI status and end-to-end behavior have not yet been confirmed for the latest changes.
+The progress bar shown on the dashboard is an estimate of implementation breadth only. It must not be interpreted as a verified percentage of working or production-ready functionality. The backend CI build passed for the inventory workflow hardening commit. The frontend CI exposed three TypeScript issues (an unavailable icon export and two unused declarations); fixes have been committed and the rerun is still in progress. End-to-end behavior and database concurrency still require integration tests.
