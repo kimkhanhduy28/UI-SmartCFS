@@ -273,3 +273,25 @@ After an inbound receipt exists for a shipment, the bill of lading's number and 
 - HEAD tại lần cập nhật này: `151f5abd673916e2f70172e0d0110ff4f980bda4`.
 - PR mergeable: true tại lần kiểm tra gần nhất.
 - Việc kế tiếp: xác nhận 3 test giới hạn trang/TIFF và OCR rỗng trên HEAD mới; sau đó chuyển trọng tâm sang kiểm thử hợp đồng Python → .NET → UI, không lặp lại các test đã pass ở CI #552 nếu không có thay đổi ảnh hưởng.
+
+
+## Chu kỳ 03 – cảnh báo cắt ngắn OCR và trạng thái bàn giao (12/12/2026)
+
+### Source changes
+- `ai-services/document-ocr/tests/test_ocr_api.py`, commit `151f5abd673916e2f70172e0d0110ff4f980bda4`: bổ sung kiểm thử giới hạn 15 trang PDF, 15 frame TIFF và OCR không có text.
+- `ai-services/document-ocr/app.py`, commit `f5ee7f627b7b89b3ecfffefe920bbdf88f0578da`: phát hiện khi OCR text vượt 50.000 ký tự và thêm warning thay vì âm thầm trả nội dung bị cắt.
+- `ai-services/document-ocr/ocr_schema.py`, commit `1b8a347aadc4d791b59025c8ce272e80727bb31f`: thêm `fullTextTruncated` vào response contract.
+- `ai-services/document-ocr/tests/test_ocr_api.py`, commit `b10056ba08470ede102c388118eda681cf98d092`: thêm test long OCR text, xác nhận output được giới hạn 50.000 ký tự và có warning.
+- `frontend/ui-smart-cfs/src/modules/documents/DocumentOcrPanel.tsx`, commit `075db1ab4e36160762446694e1d354c6ef11dab1`: UI thể hiện rõ nội dung OCR đã bị cắt giới hạn.
+- HEAD source hiện tại: `075db1ab4e36160762446694e1d354c6ef11dab1`.
+
+### Kiểm thử – tuyệt đối không overclaim
+- CI #552 / run `48899096568` trên `d067908`: React SUCCESS, Python 22/22 PASS, .NET build/test + MySQL migration SUCCESS.
+- CI #552 không bao gồm commit `151f5ab` hoặc các thay đổi cắt ngắn OCR sau đó.
+- Tại lần kiểm tra cuối, chưa có workflow run/status được trả về cho HEAD `075db1a`. Vì vậy 4 test mới sau #552 và frontend thay đổi metadata chưa được CI xác nhận.
+- Không lặp lại #552 hoặc báo source mới đã pass. Cần trigger/kiểm chứng một run mới trên source HEAD; nếu hệ thống GitHub connector không thể dispatch workflow thì ghi rõ cần workflow run từ push/PR thay vì poll các SHA cũ.
+
+### Hành động tiếp theo
+1. Chạy xác nhận mới cho source HEAD `075db1a` (full CI vì thay đổi Python contract + React UI).
+2. Sau khi pass, chốt OCR endpoint contract; chuyển sang kiểm thử đầu-cuối lịch sử OCR/review/reconciliation/inbound draft.
+3. Sau đó chuyển sang các hạng mục còn lại trong phạm vi dự án, không tiếp tục chỉnh OCR nhỏ lẻ trừ khi phát hiện lỗi thực tế.
