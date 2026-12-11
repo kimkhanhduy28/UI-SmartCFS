@@ -80,6 +80,13 @@ public sealed class InboundController : ControllerBase
     public async Task<IActionResult> DeleteReceipt(Guid id, CancellationToken ct)
     { try { return await _service.DeleteReceiptAsync(id, ct) ? NoContent() : NotFound(); } catch (InvalidOperationException e) { return Conflict(new { message = e.Message }); } }
 
+    [HttpGet("cargo/{cargoCode}/traceability")]
+    public async Task<IActionResult> GetCargoTraceability(string cargoCode, CancellationToken ct)
+    {
+        try { var result = await _service.GetCargoTraceabilityAsync(cargoCode, ct); return result is null ? NotFound() : Ok(result); }
+        catch (InvalidOperationException e) { return BadRequest(new { message = e.Message }); }
+    }
+
     [HttpGet("cargo")]
     public async Task<IActionResult> GetCargo([FromQuery] Guid? shipmentId, CancellationToken ct) => Ok(await _service.GetCargoAsync(shipmentId, ct));
     [HttpPost("cargo")]
