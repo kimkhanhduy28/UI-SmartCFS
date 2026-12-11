@@ -158,3 +158,16 @@ After an inbound receipt exists for a shipment, the bill of lading's number and 
 - Sau mỗi nhóm việc đáng kể hoặc trước nguy cơ gián đoạn, cập nhật cả `docs/PROJECT_PROGRESS.md` và `docs/CONTINUATION_NOTES.md`.
 - AI tiếp quản phải đọc hai file, fetch HEAD/PR thật và poll CI mới nhất trước khi thay đổi code.
 - Giữ PR #3 Open + Draft; không merge hoặc đổi trạng thái khi chưa được yêu cầu.
+
+
+### Bổ sung trong Chu kỳ 02 – kiểm thử provider fallback (12/12/2026)
+
+- Tách orchestration OpenAI/fallback thành `extract_with_fallback` trong `ocr_ai.py`, để kiểm thử độc lập và bảo đảm rule-based extraction luôn sẵn sàng.
+- `app.py` dùng hàm chung này thay vì tự điều phối provider trong endpoint.
+- Bổ sung 3 async tests:
+  1. Không có key: dùng rules và không gọi OpenAI.
+  2. OpenAI timeout: giữ kết quả rules, warning chỉ nêu loại exception, không leak exception message.
+  3. OpenAI thành công: trả kết quả AI đã validate, provider/model chính xác.
+- Commits: `ea84b48` (provider helper), `808621c` (app integration), `c4584e2` (tests).
+- Trạng thái xác minh: chưa có CI run gắn với HEAD `c4584e25db7b59efb376d023f32f6c0e5525a012` tại lần kiểm tra. Không ghi nhận các test mới là pass trước khi CI chạy.
+- Bước tiếp: xác nhận workflow run mới; nếu chưa được trigger thì kiểm tra trigger/branch và kích hoạt lại theo cơ chế GitHub Actions được phép. Sau đó tiếp tục endpoint-level tests.
