@@ -239,4 +239,36 @@ public sealed class OutboundWorkflowTests
         Assert.Equal(4m, (await db.InventoryBalances.SingleAsync()).QuantityOnHand);
     }
 
+    [Fact]
+    public async Task QuantityMismatchCannotPassOutboundInspectionOrAdvanceOrder()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<AppDbContext>().UseSqlite(connection).Options;
+        await using var db = new AppDbContext(options);
+        await db.Database.EnsureCreatedAsync();
+
+        var (customer, shipment, cargo, warehouse, zone, location, balance) = CreateStock();
+        db.AddRange(customer, shipment, cargo, warehouse, zone, location, balance);
+        await db.SaveChangesAsync();
+
+        var service = new OutboundService(db);
+        var order = await service.CreateOrderAsync(
+            new CreateOutboundOrderRequest("OUT-INSP-001", customer.Id, null,
+                DateTime.UtcNow, null, null,
+                new[] { new OutboundOrderLineRequest(cargo.Id, 8, "PCS", null) }),
+            null, CancellationToken.None);
+        await service.UpdateOrderStatusAsync(order.Id, "Approved", null, CancellationToken.None);
+
+        var inspection = await service.CreateInspectionAsync(
+            new CreateOutboundInspectionRequest("INSP-001", order.Id, cargo.Id,
+                8, 7, "Damaged packaging", true, null), null, CancellationToken.None);
+
+        Assert.False(inspection.IsPassed);
+        Assert.Equal("Completed", inspection.Status);
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.UpdateOrderStatusAsync(order.Id, "Inspected", null, CancellationToken.None));
+        Assert.Equal("Approved", (await db.OutboundOrders.SingleAsync()).Status);
+    }
+
 }
