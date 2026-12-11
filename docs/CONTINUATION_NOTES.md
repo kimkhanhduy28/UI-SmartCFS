@@ -120,7 +120,7 @@ Chưa xác nhận OpenAI API call thật vì chưa có key trong môi trường 
 
 ## 7. Kế hoạch tiếp theo – ưu tiên theo thứ tự
 
-1. **Tìm CI cho source HEAD `8807e9d`**. Các run #517/#518/#520 đều pass trên source trước provider fallback; #522/#524 không bao gồm code fallback mới.
+1. **CI #533 đã pass trên source HEAD `8807e9d`**: React, Python 15/15, .NET build/test và MySQL migration. Không cần chạy lại trừ khi có source change mới.
 2. Kiểm tra API traceability và UI thực tế; bổ sung tests cho cargo chưa inspection, receipt không tồn tại, inventory balance/location và các quan hệ null.
 3. Hoàn thiện inbound: đối chiếu cargo dự kiến theo từng receipt. Hiện cargo không có ReceiptId trực tiếp, nên nếu nghiệp vụ yêu cầu biết cargo được phân bổ vào receipt trước khi inspection thì cần thiết kế quan hệ phân bổ rõ ràng, không suy luận từ shipment.
 4. Tiếp tục các gói còn lại:
@@ -134,7 +134,7 @@ Chưa xác nhận OpenAI API call thật vì chưa có key trong môi trường 
 
 Đọc file này trước, sau đó:
 1. Kiểm tra PR #3 và branch `feature/document-ai-ocr` để lấy HEAD thực tế (không mặc định HEAD trong ghi chú vẫn mới nhất).
-2. Xác nhận 3 async tests mới chạy thành công (Python test count dự kiến 15), sau đó kiểm tra React/.NET/MySQL CI.
+2. Bắt đầu test OCR endpoint và đường đi Python → .NET AIRequest/AIResult → UI bằng bộ chứng từ CFS/LCL đã ẩn danh.
 3. Tiếp tục từ mục **Kế hoạch tiếp theo**, ưu tiên xác nhận CI và kiểm thử traceability.
 4. Mọi thay đổi phải commit lên branch hiện tại, không merge PR.
 5. Sau khi làm xong một nhóm việc, cập nhật file này với commit SHA, test/CI run ID và phần việc còn lại.
