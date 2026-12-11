@@ -329,15 +329,22 @@ public sealed class DocumentOcrController : ControllerBase
             if (!extractedContainers.Contains(normalizedContainer))
                 return Conflict(new { message = "Container đã chọn không xuất hiện trong kết quả OCR đã rà soát." });
 
+            var shipmentExists = await _db.Shipments.AnyAsync(x => x.Id == input.ShipmentId, ct);
+            if (!shipmentExists) return Conflict(new { message = "Lô hàng không tồn tại." });
+
+            // Serialize the idempotency check and insert so concurrent retries cannot
+            // create duplicate draft receipts for the same OCR request.
+            await using var transaction = await _db.Database.BeginTransactionAsync(
+                System.Data.IsolationLevel.Serializable, ct);
             var receiptCode = "OCR-" + requestId.ToString("N");
             var existing = await _db.InboundReceipts.AsNoTracking()
                 .FirstOrDefaultAsync(x => x.ReceiptCode == receiptCode, ct);
             if (existing is not null)
+            {
+                await transaction.CommitAsync(ct);
                 return Ok(new { created = false, message = "Phiếu nhập nháp đã được tạo trước đó.", receiptId = existing.Id,
                     receiptCode = existing.ReceiptCode, status = existing.Status });
-
-            var shipmentExists = await _db.Shipments.AnyAsync(x => x.Id == input.ShipmentId, ct);
-            if (!shipmentExists) return Conflict(new { message = "Lô hàng không tồn tại." });
+            }
 
             var receipt = new UI.SmartCFS.Domain.Entities.Inbound.InboundReceipt
             {
@@ -351,6 +358,7 @@ public sealed class DocumentOcrController : ControllerBase
             };
             _db.InboundReceipts.Add(receipt);
             await _db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
 
             return Created($"/api/inbound/receipts?shipmentId={input.ShipmentId}",
                 new { created = true, receiptId = receipt.Id, receipt.ReceiptCode, receipt.Status,
