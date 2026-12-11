@@ -20,6 +20,8 @@ jobs:
         run: dotnet restore UISmartCFS.slnx
       - name: Build
         run: dotnet build UISmartCFS.slnx --configuration Release --no-restore
+      - name: Test
+        run: dotnet test UISmartCFS.slnx --configuration Release --no-build
 
   frontend:
     name: Build React frontend
