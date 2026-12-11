@@ -224,3 +224,15 @@ User phản ánh nhiều giờ bị tiêu tốn vì mỗi lần bị ngắt quã
 - Sau lần ghi chú trước, .NET Build đã hoàn tất và bước **.NET Test đang chạy**.
 - MySQL migration integration vẫn pending.
 - Tiếp quản chỉ cần poll run `48899546344` đến kết quả cuối; không tạo run mới.
+
+
+## Checkpoint tiếp quản – CI #565 hoàn tất (12/12/2026 UTC+7)
+
+- CI run: [#565](https://github.com/kimkhanhduy28/UI-SmartCFS/actions/runs/48899546344), run ID `48899546344`.
+- Source SHA được CI kiểm chứng: `5d332ff363fac64fc8df6fad8b6dea5436c3e3e5`.
+- Kết quả cuối: React frontend PASS; Python OCR **26/26 tests PASS**; .NET Restore PASS, Build PASS, Test PASS; MySQL migration integration PASS.
+- Đây là bằng chứng cho source SHA nêu trên. PR #3 HEAD tại checkpoint: `79bcb3cc4311a95bcbfcdfe9dae0f839e68293e2`; các commit docs-only sau source SHA không thay đổi phạm vi source đã kiểm thử.
+- PR #3: Open, Draft, mergeable=true, merged=false. Không merge và không bỏ Draft.
+- Không chạy lại CI #565 hoặc các test tương ứng khi source trong phạm vi không đổi.
+- Quy tắc checkpoint bổ sung theo yêu cầu user: sau mỗi **2–3 bước công việc có ý nghĩa**, cập nhật cả `docs/PROJECT_PROGRESS.md` và `docs/CONTINUATION_NOTES.md`; luôn cập nhật trước khi dừng phiên. Mỗi checkpoint ghi HEAD/source SHA, việc vừa làm, CI/test evidence, trạng thái chưa xong và bước kế tiếp.
+- Bước tiếp theo: kiểm tra tích hợp OCR Python → .NET DocumentOcrController/AIRequest/AIResult → history/review/reconciliation/inbound draft. Chỉ đọc và truy vết code trước; chưa thay đổi source cho đến khi xác định rõ contract gap.
