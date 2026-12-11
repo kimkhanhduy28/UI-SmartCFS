@@ -183,6 +183,90 @@ public sealed class DocumentOcrController : ControllerBase
         });
     }
 
+    [HttpGet("{id:guid}/ocr-history/{requestId:guid}/reconciliation")]
+    public async Task<IActionResult> ReconcileReviewedOcr(Guid id, Guid requestId, CancellationToken ct)
+    {
+        var document = await _documents.GetDocumentAsync(id, ct);
+        if (document is null) return NotFound(new { message = "Không tìm thấy hồ sơ chứng từ." });
+
+        var request = await _db.AIRequests.AsNoTracking().FirstOrDefaultAsync(x =>
+            x.Id == requestId && x.TaskType == "DocumentOCR" && x.InputData != null &&
+            x.InputData.Contains(id.ToString()), ct);
+        if (request is null) return NotFound(new { message = "Không tìm thấy lần OCR thuộc hồ sơ này." });
+
+        var savedResult = await _db.AIResults.AsNoTracking()
+            .Where(x => x.AIRequestId == requestId && x.ResultType == "DocumentOCR")
+            .OrderByDescending(x => x.GeneratedAt)
+            .FirstOrDefaultAsync(ct);
+        if (savedResult is null || string.IsNullOrWhiteSpace(savedResult.OutputData))
+            return Conflict(new { message = "Lần OCR chưa có kết quả để đối chiếu." });
+
+        JsonDocument parsed;
+        try { parsed = JsonDocument.Parse(savedResult.OutputData); }
+        catch (JsonException) { return Conflict(new { message = "Kết quả OCR bị lỗi định dạng." }); }
+        using (parsed)
+        {
+            var root = parsed.RootElement;
+            if (!root.TryGetProperty("review", out var review) ||
+                !review.TryGetProperty("status", out var reviewStatus) ||
+                reviewStatus.GetString() != "Reviewed")
+                return Conflict(new { message = "Nhân viên phải rà soát và lưu kết quả OCR trước khi đối chiếu." });
+
+            if (!root.TryGetProperty("extractedFields", out var fields))
+                return Conflict(new { message = "Kết quả OCR không có dữ liệu trích xuất." });
+
+            string? blNumber = fields.TryGetProperty("billOfLadingNumber", out var bl) && bl.ValueKind == JsonValueKind.String
+                ? bl.GetString()?.Trim() : null;
+            var containerNumbers = new List<string>();
+            if (fields.TryGetProperty("containerNumbers", out var containers) && containers.ValueKind == JsonValueKind.Array)
+                containerNumbers = containers.EnumerateArray()
+                    .Where(x => x.ValueKind == JsonValueKind.String)
+                    .Select(x => (x.GetString() ?? string.Empty).Replace(" ", string.Empty).ToUpperInvariant())
+                    .Where(x => x.Length > 0).Distinct().Take(50).ToList();
+
+            var billMatches = string.IsNullOrWhiteSpace(blNumber)
+                ? new List<object>()
+                : await (from bill in _db.BillOfLadings.AsNoTracking()
+                         join shipment in _db.Shipments.AsNoTracking() on bill.ShipmentId equals shipment.Id
+                         where bill.BLNumber == blNumber
+                         select new { bill.Id, bill.BLNumber, bill.ShipmentId, shipment.ShipmentCode, shipment.CustomerId })
+                    .Take(10).Cast<object>().ToListAsync(ct);
+
+            var normalizedContainers = containerNumbers;
+            var containerMatches = normalizedContainers.Count == 0
+                ? new List<object>()
+                : await _db.Containers.AsNoTracking()
+                    .Where(x => normalizedContainers.Contains(x.ContainerNumber.Replace(" ", "").ToUpper()))
+                    .Select(x => new { x.Id, x.ContainerNumber, x.ContainerType, x.Status })
+                    .Take(50).Cast<object>().ToListAsync(ct);
+
+            var linkedShipment = document.ShipmentId.HasValue
+                ? await _db.Shipments.AsNoTracking()
+                    .Where(x => x.Id == document.ShipmentId.Value)
+                    .Select(x => new { x.Id, x.ShipmentCode, x.CustomerId, x.Status })
+                    .FirstOrDefaultAsync(ct)
+                : null;
+
+            return Ok(new
+            {
+                documentId = id,
+                requestId,
+                reviewStatus = "Reviewed",
+                extractedBillOfLadingNumber = blNumber,
+                extractedContainerNumbers = containerNumbers,
+                linkedShipment,
+                billOfLadingMatches = billMatches,
+                containerMatches,
+                warnings = new[]
+                {
+                    billMatches.Count == 0 && !string.IsNullOrWhiteSpace(blNumber) ? "Không tìm thấy vận đơn trùng số; cần nhân viên kiểm tra hoặc tạo hồ sơ vận đơn." : null,
+                    containerNumbers.Count > 0 && containerMatches.Count != containerNumbers.Count ? "Một hoặc nhiều container chưa có trong danh mục; cần xác minh trước khi lập phiếu nhập." : null,
+                    document.ShipmentId.HasValue && billMatches.Count > 0 && billMatches.All(x => ((dynamic)x).ShipmentId != document.ShipmentId.Value) ? "Vận đơn khớp đang thuộc lô hàng khác với lô được liên kết trên chứng từ." : null
+                }.Where(x => x is not null)
+            });
+        }
+    }
+
     private async Task<IActionResult> SendToOcrAsync(MultipartFormDataContent content,
         Guid? documentId, string fileName, CancellationToken ct)
     {
