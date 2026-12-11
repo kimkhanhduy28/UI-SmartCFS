@@ -244,6 +244,67 @@ public sealed class InventoryWorkflowTests
     }
 
     [Fact]
+    public async Task MovementHistoryCanBeFilteredByTypeLocationDateAndReference()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<AppDbContext>().UseSqlite(connection).Options;
+        await using var db = new AppDbContext(options);
+        await db.Database.EnsureCreatedAsync();
+
+        var (warehouse, zone, location, shipment, cargo) = CreateWarehouseCargo();
+        var otherLocation = new WarehouseLocation
+        {
+            ZoneId = zone.Id, LocationCode = "A-02", MaxWeight = 100, MaxVolume = 100
+        };
+        var now = DateTime.UtcNow;
+        var matching = new InventoryMovement
+        {
+            CargoId = cargo.Id, FromLocationId = location.Id, ToLocationId = otherLocation.Id,
+            MovementType = "TRANSFER", Quantity = 2, ReferenceCode = "MOVE-TRACE-2026",
+            MovementDate = now.AddHours(-2)
+        };
+        var wrongType = new InventoryMovement
+        {
+            CargoId = cargo.Id, ToLocationId = location.Id, MovementType = "IN",
+            Quantity = 3, ReferenceCode = "RECEIPT-TRACE-2026", MovementDate = now.AddHours(-1)
+        };
+        var wrongReference = new InventoryMovement
+        {
+            CargoId = cargo.Id, FromLocationId = otherLocation.Id, ToLocationId = location.Id,
+            MovementType = "TRANSFER", Quantity = 1, ReferenceCode = "MOVE-OTHER",
+            MovementDate = now.AddDays(-3)
+        };
+        db.AddRange(warehouse, zone, location, otherLocation, shipment, cargo,
+            matching, wrongType, wrongReference);
+        await db.SaveChangesAsync();
+
+        var service = new InventoryService(db);
+        var result = await service.GetMovementsAsync(
+            cargo.Id, now.AddDays(-1), now, CancellationToken.None,
+            " transfer ", location.Id, "TRACE-2026");
+
+        var movement = Assert.Single(result);
+        Assert.Equal(matching.Id, movement.Id);
+        Assert.Equal("TRANSFER", movement.MovementType);
+        Assert.Equal("MOVE-TRACE-2026", movement.ReferenceCode);
+    }
+
+    [Fact]
+    public async Task MovementHistoryRejectsUnknownMovementTypeFilter()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<AppDbContext>().UseSqlite(connection).Options;
+        await using var db = new AppDbContext(options);
+        await db.Database.EnsureCreatedAsync();
+
+        var service = new InventoryService(db);
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.GetMovementsAsync(null, null, null, CancellationToken.None, "UNKNOWN"));
+    }
+
+    [Fact]
     public async Task InventoryCountCodeAndCargoLocationLinesAreUnique()
     {
         await using var connection = new SqliteConnection("Data Source=:memory:");
