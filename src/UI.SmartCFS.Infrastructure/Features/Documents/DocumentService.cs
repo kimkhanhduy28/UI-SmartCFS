@@ -56,6 +56,44 @@ public sealed class DocumentService : IDocumentService
         return ToDto(e);
     }
 
+    public async Task<CargoDocumentDto?> AttachUploadedFileAsync(Guid id, string fileName, string relativePath, string contentType, long fileSize, Guid? userId, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(fileName) || string.IsNullOrWhiteSpace(relativePath) || fileSize <= 0)
+            throw new InvalidOperationException("Thông tin tệp tải lên không hợp lệ.");
+        await using var tx = await _db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, ct);
+        var document = await _db.CargoDocuments.FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (document is null) return null;
+
+        var nextVersion = (await _db.DocumentVersions
+            .Where(x => x.CargoDocumentId == id)
+            .Select(x => (int?)x.VersionNumber)
+            .MaxAsync(ct) ?? 0) + 1;
+
+        _db.DocumentVersions.Add(new DocumentVersion
+        {
+            CargoDocumentId = id,
+            VersionNumber = nextVersion,
+            FileName = fileName,
+            FilePath = relativePath,
+            FileSize = fileSize,
+            FileType = contentType,
+            ChangeDescription = "Tải tệp lên hệ thống",
+            UploadedBy = userId
+        });
+
+        document.FileName = fileName;
+        document.FilePath = relativePath;
+        document.FileType = contentType;
+        document.FileSize = fileSize;
+        document.UploadedBy = userId;
+        document.UploadedAt = DateTime.UtcNow;
+        document.Status = "Pending";
+
+        await _db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
+        return ToDto(document);
+    }
+
     public async Task<CargoDocumentDto?> UpdateDocumentStatusAsync(Guid id, string status, CancellationToken ct)
     {
         if (status is not ("Pending" or "Verified" or "Rejected" or "Expired" or "Archived"))
