@@ -417,6 +417,66 @@ public sealed class InventoryWorkflowTests
         Assert.Empty(await db.InventoryMovements.ToListAsync());
     }
 
+    [Fact]
+    public async Task CountApprovalRollsBackEarlierAdjustmentsWhenLaterLineIsInvalid()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<AppDbContext>().UseSqlite(connection).Options;
+        await using var db = new AppDbContext(options);
+        await db.Database.EnsureCreatedAsync();
+
+        var (warehouse, zone, location, shipment, firstCargo) = CreateWarehouseCargo();
+        var secondCargo = new Cargo
+        {
+            CargoCode = "CARGO-COUNT-ATOMIC-2", ShipmentId = shipment.Id,
+            CargoName = "Second cargo", Quantity = 10, Unit = "PCS"
+        };
+        var count = new InventoryCount
+        {
+            CountCode = "COUNT-ATOMIC-001", WarehouseId = warehouse.Id,
+            CountDate = DateTime.UtcNow, Status = "Pending"
+        };
+        var firstBalance = new InventoryBalance
+        {
+            CargoId = firstCargo.Id, LocationId = location.Id,
+            QuantityOnHand = 5, QuantityReserved = 1, Status = "Available"
+        };
+        var secondBalance = new InventoryBalance
+        {
+            CargoId = secondCargo.Id, LocationId = location.Id,
+            QuantityOnHand = 5, QuantityReserved = 4, Status = "Available"
+        };
+        db.AddRange(warehouse, zone, location, shipment, firstCargo, secondCargo,
+            count, firstBalance, secondBalance);
+        db.InventoryCountDetails.AddRange(
+            new InventoryCountDetail
+            {
+                InventoryCountId = count.Id, CargoId = firstCargo.Id, LocationId = location.Id,
+                SystemQuantity = 5, ActualQuantity = 4
+            },
+            new InventoryCountDetail
+            {
+                InventoryCountId = count.Id, CargoId = secondCargo.Id, LocationId = location.Id,
+                SystemQuantity = 5, ActualQuantity = 3
+            });
+        await db.SaveChangesAsync();
+
+        var service = new InventoryCountService(db);
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.ApproveCountAsync(count.Id, null, CancellationToken.None));
+
+        await db.Entry(count).ReloadAsync();
+        await db.Entry(firstBalance).ReloadAsync();
+        await db.Entry(secondBalance).ReloadAsync();
+        Assert.Equal("Pending", count.Status);
+        Assert.Equal(5m, firstBalance.QuantityOnHand);
+        Assert.Equal(1m, firstBalance.QuantityReserved);
+        Assert.Equal(5m, secondBalance.QuantityOnHand);
+        Assert.Equal(4m, secondBalance.QuantityReserved);
+        Assert.Empty(await db.InventoryMovements.ToListAsync());
+    }
+
     private static (Warehouse Warehouse, WarehouseZone Zone, WarehouseLocation Location, Shipment Shipment, Cargo Cargo)
         CreateWarehouseCargo()
     {
