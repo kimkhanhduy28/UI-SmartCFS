@@ -237,13 +237,13 @@ public sealed class InboundService : IInboundService
             var incomingVolume = request.Lines.Where(x => x.LocationId == line.LocationId)
                 .Sum(x => locationCargoMap[x.CargoId].Quantity > 0
                     ? (locationCargoMap[x.CargoId].Volume ?? 0m) / locationCargoMap[x.CargoId].Quantity * x.Quantity : 0m);
-            var occupied = await (from balance in _db.InventoryBalances.AsNoTracking()
-                                  join item in _db.Cargoes.AsNoTracking() on balance.CargoId equals item.Id
-                                  where balance.LocationId == line.LocationId
+            var occupied = await (from stockBalance in _db.InventoryBalances.AsNoTracking()
+                                  join item in _db.Cargoes.AsNoTracking() on stockBalance.CargoId equals item.Id
+                                  where stockBalance.LocationId == line.LocationId
                                   select new
                                   {
-                                      Weight = item.Quantity > 0 ? (item.GrossWeight ?? 0m) / item.Quantity * balance.QuantityOnHand : 0m,
-                                      Volume = item.Quantity > 0 ? (item.Volume ?? 0m) / item.Quantity * balance.QuantityOnHand : 0m
+                                      Weight = item.Quantity > 0 ? (item.GrossWeight ?? 0m) / item.Quantity * stockBalance.QuantityOnHand : 0m,
+                                      Volume = item.Quantity > 0 ? (item.Volume ?? 0m) / item.Quantity * stockBalance.QuantityOnHand : 0m
                                   }).ToListAsync(ct);
             if (location.MaxWeight.HasValue && occupied.Sum(x => x.Weight) + incomingWeight > location.MaxWeight.Value)
                 throw new InvalidOperationException($"Đưa hàng vào vị trí {location.LocationCode} sẽ vượt tải trọng tối đa.");
