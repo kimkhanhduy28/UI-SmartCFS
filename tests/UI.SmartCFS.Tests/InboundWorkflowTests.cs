@@ -318,4 +318,84 @@ public sealed class InboundWorkflowTests
         Assert.True(await db.BillOfLadings.AnyAsync(x => x.Id == bill.Id));
     }
 
+
+    [Theory]
+    [InlineData("MissingInspection")]
+    [InlineData("ExceedsInspectedQuantity")]
+    [InlineData("UnresolvedDiscrepancy")]
+    [InlineData("ActiveHold")]
+    public async Task PutawayRequiresVerifiedAndReleasedPhysicalInspection(string scenario)
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<AppDbContext>().UseSqlite(connection).Options;
+        await using var db = new AppDbContext(options);
+        await db.Database.EnsureCreatedAsync();
+
+        var customer = new Customer { CustomerCode = $"CUS-GATE-{scenario}", CompanyName = "Inspection gate customer" };
+        var shipment = new Shipment { ShipmentCode = $"SHIP-GATE-{scenario}", CustomerId = customer.Id, CargoType = "LCL" };
+        var container = new Container { ContainerNumber = $"CONT-GATE-{scenario}", ContainerType = "20GP" };
+        var warehouse = new Warehouse { WarehouseCode = $"WH-GATE-{scenario}", WarehouseName = "Inspection gate warehouse" };
+        var zone = new WarehouseZone { WarehouseId = warehouse.Id, ZoneCode = "Z1", ZoneName = "Zone 1" };
+        var location = new WarehouseLocation { ZoneId = zone.Id, LocationCode = "A-01", MaxWeight = 1000, MaxVolume = 1000 };
+        var cargo = new Cargo
+        {
+            CargoCode = $"CARGO-GATE-{scenario}", ShipmentId = shipment.Id, CargoName = "Gate test cargo",
+            Quantity = 10, Unit = "PCS", GrossWeight = 10, Volume = 1
+        };
+        var receipt = new InboundReceipt
+        {
+            ReceiptCode = $"RCV-GATE-{scenario}", ShipmentId = shipment.Id, ContainerId = container.Id,
+            ReceivedAt = DateTime.UtcNow, Status = "Pending"
+        };
+
+        db.AddRange(customer, shipment, container, warehouse, zone, location, cargo, receipt);
+
+        CargoInspection? inspection = null;
+        if (scenario != "MissingInspection")
+        {
+            inspection = new CargoInspection
+            {
+                InspectionCode = $"INSP-GATE-{scenario}", CargoId = cargo.Id, InboundReceiptId = receipt.Id,
+                InspectionType = "Inbound", ExpectedQuantity = 10,
+                ActualQuantity = scenario == "ExceedsInspectedQuantity" ? 4 : 10,
+                Condition = "Good", Status = "Completed", InspectedAt = DateTime.UtcNow
+            };
+            db.CargoInspections.Add(inspection);
+        }
+
+        if (scenario == "UnresolvedDiscrepancy")
+        {
+            db.CargoDiscrepancies.Add(new CargoDiscrepancy
+            {
+                DiscrepancyCode = "DISC-GATE-001", CargoInspectionId = inspection!.Id, CargoId = cargo.Id,
+                DiscrepancyType = "Quantity", ExpectedQuantity = 10, ActualQuantity = 9,
+                Description = "Quantity mismatch", Severity = "High", Status = "Open"
+            });
+        }
+
+        if (scenario == "ActiveHold")
+        {
+            db.CargoHolds.Add(new CargoHold
+            {
+                HoldCode = "HOLD-GATE-001", CargoId = cargo.Id,
+                HoldReason = "Quality review", Status = "Active"
+            });
+        }
+
+        await db.SaveChangesAsync();
+        var service = new InboundService(db);
+        var request = new PutawayInboundReceiptRequest(new[]
+        {
+            new InboundPutawayLineRequest(cargo.Id, location.Id, 5, "inspection gate test")
+        });
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.PutawayReceiptAsync(receipt.Id, request, null, CancellationToken.None));
+
+        Assert.Equal("Pending", (await db.InboundReceipts.SingleAsync(x => x.Id == receipt.Id)).Status);
+        Assert.Empty(await db.InventoryBalances.ToListAsync());
+        Assert.Empty(await db.InventoryMovements.ToListAsync());
+    }
+
 }
