@@ -110,4 +110,40 @@ public sealed class OutboundWorkflowTests
         };
         return (customer, shipment, cargo, warehouse, zone, location, balance);
     }
+    [Fact]
+    public async Task PickingTasksCannotReserveMoreThanApprovedOrderQuantity()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<AppDbContext>().UseSqlite(connection).Options;
+        await using var db = new AppDbContext(options);
+        await db.Database.EnsureCreatedAsync();
+
+        var (customer, shipment, cargo, warehouse, zone, location, balance) = CreateStock();
+        db.AddRange(customer, shipment, cargo, warehouse, zone, location, balance);
+        await db.SaveChangesAsync();
+
+        var service = new OutboundService(db);
+        var order = await service.CreateOrderAsync(
+            new CreateOutboundOrderRequest("OUT-CAP-001", customer.Id, null,
+                DateTime.UtcNow, null, null,
+                new[] { new OutboundOrderLineRequest(cargo.Id, 8, "PCS", null) }),
+            null, CancellationToken.None);
+        await service.UpdateOrderStatusAsync(order.Id, "Approved", null, CancellationToken.None);
+
+        await service.CreatePickingTaskAsync(
+            new CreatePickingTaskRequest("PICK-CAP-001", order.Id, cargo.Id,
+                location.Id, 5, null, null), CancellationToken.None);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.CreatePickingTaskAsync(
+                new CreatePickingTaskRequest("PICK-CAP-002", order.Id, cargo.Id,
+                    location.Id, 4, null, null), CancellationToken.None));
+
+        var currentBalance = await db.InventoryBalances.SingleAsync();
+        Assert.Equal(5m, currentBalance.QuantityReserved);
+        Assert.Equal(10m, currentBalance.QuantityOnHand);
+        Assert.Single(await db.PickingTasks.ToListAsync());
+    }
+
 }
