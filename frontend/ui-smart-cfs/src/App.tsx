@@ -130,7 +130,7 @@ function Dashboard({ session, onLogout }: { session: UserSession; onLogout: () =
               <Col xs={24} md={8}><div className="info-tile"><b>Còn phải làm</b><span>Hoàn thiện giao diện các phân hệ, kiểm thử tích hợp, bảo mật và triển khai.</span></div></Col>
             </Row>
             <Typography.Paragraph type="secondary" style={{ marginTop: 12, marginBottom: 0 }}>
-              Đây là mức ước tính tiến độ mã nguồn, chưa phải tỷ lệ nghiệm thu. Chỉ nâng phần trăm khi chức năng được kiểm tra build và luồng nghiệp vụ.
+              Đây là mức ước tính tiến độ mã nguồn, chưa phải tỷ lệ nghiệm thu. CI gần nhất đã build thành công frontend và backend; kiểm thử tích hợp, phân quyền, dữ liệu MySQL và luồng nghiệp vụ đầu-cuối vẫn chưa được xác nhận.
             </Typography.Paragraph>
           </Card>
           <Card title="Truy cập nhanh" className="section-card"><Row gutter={[12,12]}>{menuItems.filter(x => x.key !== 'dashboard').map(item => <Col xs={12} md={8} xl={6} key={item.key}><Button block size="large" className="quick-link" icon={item.icon} onClick={() => void loadModule(item.key)}>{item.label}</Button></Col>)}</Row></Card>
