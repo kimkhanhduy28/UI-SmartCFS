@@ -206,7 +206,7 @@ export default function InventoryPage({ client }: { client: AxiosInstance }) {
             { title: 'Thể tích', dataIndex: 'occupiedVolume', render: v => Number(v ?? 0).toLocaleString('vi-VN') },
             { title: 'Thể tích tối đa', dataIndex: 'maxVolume', render: v => v == null ? 'Không giới hạn' : Number(v).toLocaleString('vi-VN') },
             { title: 'Dùng thể tích', dataIndex: 'volumeUsagePercent', render: v => v == null ? '—' : <Tag color={Number(v) >= 90 ? 'red' : Number(v) >= 75 ? 'orange' : 'green'}>{String(v)}%</Tag> },
-          ]} />}
+          ]} />}}
       />
       <Typography.Paragraph type="secondary">Trọng lượng và thể tích được ước tính theo thông tin hàng hóa đã khai báo. Vị trí không cấu hình giới hạn sẽ không có tỷ lệ sử dụng.</Typography.Paragraph>
     </div>}
