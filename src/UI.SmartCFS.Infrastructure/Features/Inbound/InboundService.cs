@@ -44,6 +44,17 @@ public sealed class InboundService : IInboundService
         if (e is null) return null;
         if (!await _db.Customers.AnyAsync(x => x.Id == r.CustomerId, ct))
             throw new InvalidOperationException("Khách hàng không tồn tại.");
+        if (e.CustomerId != r.CustomerId)
+        {
+            if (!await _db.Customers.AnyAsync(x => x.Id == r.CustomerId && x.IsActive, ct))
+                throw new InvalidOperationException("Khách hàng mới đã ngừng hoạt động.");
+            if (await _db.Cargoes.AnyAsync(x => x.ShipmentId == id, ct) ||
+                await _db.InboundReceipts.AnyAsync(x => x.ShipmentId == id, ct) ||
+                await _db.BillOfLadings.AnyAsync(x => x.ShipmentId == id, ct) ||
+                await _db.ServiceCharges.AnyAsync(x => x.ShipmentId == id, ct) ||
+                await _db.CargoDocuments.AnyAsync(x => x.ShipmentId == id, ct))
+                throw new InvalidOperationException("Không thể đổi chủ lô hàng sau khi đã phát sinh nghiệp vụ hoặc hàng hóa; hãy tạo lô hàng mới.");
+        }
         var code = r.ShipmentCode.Trim();
         if (await _db.Shipments.AnyAsync(x => x.Id != id && x.ShipmentCode == code, ct))
             throw new InvalidOperationException("Mã lô hàng đã tồn tại.");
