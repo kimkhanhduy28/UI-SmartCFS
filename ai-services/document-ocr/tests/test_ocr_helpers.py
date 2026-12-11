@@ -1,6 +1,7 @@
 import os
 import sys
 import unittest
+from unittest.mock import AsyncMock, patch
 from unittest.mock import patch
 from pathlib import Path
 
@@ -8,7 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from ocr_helpers import detect_type, extract_fields, first
 from ocr_schema import AIExtraction, ExtractedFields, OcrResponse
-from ocr_ai import openai_is_configured, local_extraction, _strict_response_schema
+from ocr_ai import openai_is_configured, local_extraction, _strict_response_schema, extract_with_fallback
 
 
 class OcrHelperTests(unittest.TestCase):
@@ -163,6 +164,70 @@ MEASUREMENT: 12.5 CBM
 
     def test_first_returns_none_when_pattern_does_not_match(self):
         self.assertIsNone(first([r"SHIPPER\s*[:\n]+([^\n]+)"], "NO PARTY DATA"))
+
+
+class OcrProviderFallbackTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.fields = {
+            "billOfLadingNumber": "BL-LOCAL",
+            "containerNumbers": ["ABCD1234567"],
+            "shipper": None,
+            "consignee": None,
+            "packageCount": None,
+            "grossWeight": None,
+            "netWeight": None,
+            "volume": None,
+        }
+
+    async def test_missing_key_uses_rules_without_calling_openai(self):
+        with patch("ocr_ai.openai_is_configured", return_value=False), patch(
+            "ocr_ai.extract_with_openai", new_callable=AsyncMock
+        ) as openai_call:
+            result, provider, model, warnings = await extract_with_fallback(
+                "BILL OF LADING", "BillOfLading", 0.8, self.fields
+            )
+
+        self.assertEqual("rules", provider)
+        self.assertIsNone(model)
+        self.assertEqual([], warnings)
+        self.assertEqual("BL-LOCAL", result.extractedFields.billOfLadingNumber)
+        openai_call.assert_not_awaited()
+
+    async def test_openai_timeout_preserves_rule_result_and_safe_warning(self):
+        with patch("ocr_ai.openai_is_configured", return_value=True), patch(
+            "ocr_ai.extract_with_openai",
+            new_callable=AsyncMock,
+            side_effect=TimeoutError("secret request detail must not leak"),
+        ):
+            result, provider, model, warnings = await extract_with_fallback(
+                "BILL OF LADING", "BillOfLading", 0.8, self.fields
+            )
+
+        self.assertEqual("rules", provider)
+        self.assertIsNone(model)
+        self.assertEqual("BL-LOCAL", result.extractedFields.billOfLadingNumber)
+        self.assertEqual(1, len(warnings))
+        self.assertIn("TimeoutError", warnings[0])
+        self.assertNotIn("secret request detail", warnings[0])
+
+    async def test_openai_success_returns_validated_ai_extraction(self):
+        ai_result = local_extraction(
+            "BillOfLading", 0.97,
+            {**self.fields, "billOfLadingNumber": "BL-AI"},
+        )
+        with patch("ocr_ai.openai_is_configured", return_value=True), patch(
+            "ocr_ai.extract_with_openai",
+            new_callable=AsyncMock,
+            return_value=(ai_result, "gpt-4.1-mini"),
+        ):
+            result, provider, model, warnings = await extract_with_fallback(
+                "BILL OF LADING", "BillOfLading", 0.8, self.fields
+            )
+
+        self.assertEqual("openai", provider)
+        self.assertEqual("gpt-4.1-mini", model)
+        self.assertEqual([], warnings)
+        self.assertEqual("BL-AI", result.extractedFields.billOfLadingNumber)
 
 
 if __name__ == "__main__":
