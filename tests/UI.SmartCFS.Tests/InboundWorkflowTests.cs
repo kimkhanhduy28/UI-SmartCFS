@@ -248,4 +248,68 @@ public sealed class InboundWorkflowTests
         Assert.Equal("SEAL-UPDATED", sealUpdate.SealNumber);
     }
 
+
+    [Fact]
+    public async Task BillOfLadingIdentityCannotChangeAfterReceiptExists()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<AppDbContext>().UseSqlite(connection).Options;
+        await using var db = new AppDbContext(options);
+        await db.Database.EnsureCreatedAsync();
+
+        var customer = new Customer { CustomerCode = "CUS-BL-HIST", CompanyName = "B/L history customer" };
+        var shipment = new Shipment { ShipmentCode = "SHIP-BL-HIST", CustomerId = customer.Id, CargoType = "LCL" };
+        var otherShipment = new Shipment { ShipmentCode = "SHIP-BL-OTHER", CustomerId = customer.Id, CargoType = "LCL" };
+        var container = new Container { ContainerNumber = "CONT-BL-HIST", ContainerType = "20GP" };
+        var bill = new BillOfLading { BLNumber = "BL-HIST-001", ShipmentId = shipment.Id };
+        var receipt = new InboundReceipt
+        {
+            ReceiptCode = "RCV-BL-HIST", ShipmentId = shipment.Id,
+            ContainerId = container.Id, ReceivedAt = DateTime.UtcNow
+        };
+        db.AddRange(customer, shipment, otherShipment, container, bill, receipt);
+        await db.SaveChangesAsync();
+
+        var service = new InboundService(db);
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.UpdateBillOfLadingAsync(
+                bill.Id,
+                new UpdateBillOfLadingRequest("BL-CHANGED", otherShipment.Id, "Shipper", "Consignee",
+                    null, "SGN", "HCM", DateTime.UtcNow),
+                CancellationToken.None));
+
+        var unchanged = await db.BillOfLadings.SingleAsync(x => x.Id == bill.Id);
+        Assert.Equal("BL-HIST-001", unchanged.BLNumber);
+        Assert.Equal(shipment.Id, unchanged.ShipmentId);
+    }
+
+    [Fact]
+    public async Task BillOfLadingCannotBeDeletedAfterReceiptExists()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<AppDbContext>().UseSqlite(connection).Options;
+        await using var db = new AppDbContext(options);
+        await db.Database.EnsureCreatedAsync();
+
+        var customer = new Customer { CustomerCode = "CUS-BL-DEL", CompanyName = "B/L delete customer" };
+        var shipment = new Shipment { ShipmentCode = "SHIP-BL-DEL", CustomerId = customer.Id, CargoType = "LCL" };
+        var container = new Container { ContainerNumber = "CONT-BL-DEL", ContainerType = "20GP" };
+        var bill = new BillOfLading { BLNumber = "BL-DEL-001", ShipmentId = shipment.Id };
+        var receipt = new InboundReceipt
+        {
+            ReceiptCode = "RCV-BL-DEL", ShipmentId = shipment.Id,
+            ContainerId = container.Id, ReceivedAt = DateTime.UtcNow
+        };
+        db.AddRange(customer, shipment, container, bill, receipt);
+        await db.SaveChangesAsync();
+
+        var service = new InboundService(db);
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.DeleteBillOfLadingAsync(bill.Id, CancellationToken.None));
+
+        Assert.True(await db.BillOfLadings.AnyAsync(x => x.Id == bill.Id));
+    }
+
 }
