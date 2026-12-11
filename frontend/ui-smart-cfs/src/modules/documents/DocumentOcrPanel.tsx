@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
-import { Alert, Button, Card, Descriptions, Space, Tag, Typography, Upload, message, Collapse } from 'antd'
-import { FileSearchOutlined, InboxOutlined } from '@ant-design/icons'
+import { useCallback, useEffect, useState } from 'react'
+import { Alert, Button, Card, Descriptions, Input, Space, Tag, Typography, Upload, message, Collapse } from 'antd'
+import { FileSearchOutlined, InboxOutlined, SaveOutlined } from '@ant-design/icons'
 import type { UploadFile } from 'antd'
 import axios, { type AxiosInstance } from 'axios'
 
@@ -21,28 +21,33 @@ type OcrHistoryItem = {
   requestedAt: string
   completedAt?: string | null
   errorMessage?: string | null
-  result?: { outputData?: string | null; generatedAt?: string } | null
+  result?: { outputData?: string | null; generatedAt?: string; status?: string } | null
 }
 
 export default function DocumentOcrPanel({ client, selectedDocumentId }: { client: AxiosInstance; selectedDocumentId?: string | null }) {
   const [file, setFile] = useState<File | null>(null)
   const [result, setResult] = useState<OcrResult | null>(null)
   const [history, setHistory] = useState<OcrHistoryItem[]>([])
+  const [reviewFields, setReviewFields] = useState<Record<string, string>>({})
+  const [reviewRequestId, setReviewRequestId] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
+  const [savingReview, setSavingReview] = useState(false)
   const [historyLoading, setHistoryLoading] = useState(false)
 
-  const loadHistory = async () => {
-    if (!selectedDocumentId) { setHistory([]); return }
+  const loadHistory = useCallback(async () => {
+    if (!selectedDocumentId) { setHistory([]); return [] as OcrHistoryItem[] }
     setHistoryLoading(true)
     try {
       const response = await client.get<OcrHistoryItem[]>('/documents/' + selectedDocumentId + '/ocr-history')
       setHistory(response.data)
+      return response.data
     } catch {
       message.error('Không thể tải lịch sử OCR của hồ sơ.')
+      return [] as OcrHistoryItem[]
     } finally { setHistoryLoading(false) }
-  }
+  }, [client, selectedDocumentId])
 
-  useEffect(() => { void loadHistory() }, [selectedDocumentId])
+  useEffect(() => { void loadHistory() }, [loadHistory])
 
   const recognize = async () => {
     if (!selectedDocumentId && !file) { message.warning('Chọn hồ sơ đã có tệp hoặc tải một tệp mới.'); return }
@@ -50,17 +55,37 @@ export default function DocumentOcrPanel({ client, selectedDocumentId }: { clien
     if (file) data.append('file', file)
     setLoading(true)
     setResult(null)
+    setReviewRequestId(null)
     try {
       const response = selectedDocumentId && !file
         ? await client.post<OcrResult>('/documents/' + selectedDocumentId + '/ocr', undefined, { timeout: 180000 })
         : await client.post<OcrResult>('/documents/ocr', data, { headers: { 'Content-Type': 'multipart/form-data' }, timeout: 180000 })
       setResult(response.data)
+      setReviewFields(Object.fromEntries(Object.entries(response.data.extractedFields ?? {}).map(([key, value]) => [key, Array.isArray(value) ? value.join(', ') : value ?? ''])))
       message.success('Đã nhận diện xong. Kết quả đã được lưu vào lịch sử AI.')
-      await loadHistory()
+      const refreshed = await loadHistory()
+      if (selectedDocumentId) {
+        const latest = refreshed.find(item => item.status === 'Completed' && item.result?.outputData)
+        if (latest) setReviewRequestId(latest.id)
+      }
     } catch (error) {
       const detail = axios.isAxiosError(error) ? String((error.response?.data as { detail?: string; message?: string } | undefined)?.detail ?? (error.response?.data as { message?: string } | undefined)?.message ?? 'Không thể xử lý chứng từ') : 'Không thể xử lý chứng từ'
       message.error(detail)
     } finally { setLoading(false) }
+  }
+
+  const saveReview = async () => {
+    if (!selectedDocumentId || !reviewRequestId) return
+    setSavingReview(true)
+    try {
+      await client.put('/documents/' + selectedDocumentId + '/ocr-history/' + reviewRequestId + '/review', { fields: reviewFields })
+      message.success('Đã lưu dữ liệu OCR đã được nhân viên rà soát.')
+      await loadHistory()
+      setReviewRequestId(null)
+    } catch (error) {
+      const detail = axios.isAxiosError(error) ? String((error.response?.data as { message?: string } | undefined)?.message ?? 'Không thể lưu kết quả rà soát') : 'Không thể lưu kết quả rà soát'
+      message.error(detail)
+    } finally { setSavingReview(false) }
   }
 
   const display = (value: string | string[] | null) => Array.isArray(value) ? value.join(', ') : value || 'Không nhận diện được'
@@ -86,8 +111,18 @@ export default function DocumentOcrPanel({ client, selectedDocumentId }: { clien
         <Descriptions.Item label="Loại chứng từ"><Tag color="blue">{result.documentType}</Tag></Descriptions.Item>
         <Descriptions.Item label="Độ tin cậy phân loại">{Math.round(result.documentTypeConfidence * 100)}%</Descriptions.Item>
         <Descriptions.Item label="Số trang">{result.pageCount}</Descriptions.Item>
-        {Object.entries(result.extractedFields).map(([key, value]) => <Descriptions.Item key={key} label={key}>{display(value)}</Descriptions.Item>)}
+        {Object.entries(result.extractedFields).map(([key, value]) => <Descriptions.Item key={key} label={key}>
+          {selectedDocumentId
+            ? <Input value={reviewFields[key] ?? ''} onChange={event => setReviewFields(current => ({ ...current, [key]: event.target.value }))} />
+            : display(value)}
+        </Descriptions.Item>)}
       </Descriptions>
+      {selectedDocumentId && <Space style={{ marginTop: 12 }}>
+        <Button type="primary" icon={<SaveOutlined />} onClick={() => void saveReview()} loading={savingReview} disabled={!reviewRequestId}>
+          Lưu kết quả đã kiểm tra
+        </Button>
+        <Typography.Text type="secondary">Chỉ lưu dữ liệu đã rà soát, chưa tạo phiếu nhập hoặc cộng tồn kho.</Typography.Text>
+      </Space>}
       <Typography.Title level={5} style={{ marginTop: 16 }}>Văn bản OCR thô</Typography.Title>
       <pre style={{ whiteSpace: 'pre-wrap', maxHeight: 280, overflow: 'auto', background: '#f5f5f5', padding: 12, borderRadius: 8 }}>{result.fullText}</pre>
     </>}
@@ -96,9 +131,10 @@ export default function DocumentOcrPanel({ client, selectedDocumentId }: { clien
         <Collapse items={history.map(item => {
           let parsed: OcrResult | null = null
           try { if (item.result?.outputData) parsed = JSON.parse(item.result.outputData) as OcrResult } catch { parsed = null }
+          const status = item.result?.status ?? item.status
           return {
             key: item.id,
-            label: <Space><Tag color={item.status === 'Completed' ? 'success' : item.status === 'Failed' ? 'error' : 'processing'}>{item.status}</Tag><Typography.Text>{new Date(item.requestedAt).toLocaleString()}</Typography.Text></Space>,
+            label: <Space><Tag color={status === 'Reviewed' || status === 'Completed' ? 'success' : status === 'Failed' ? 'error' : 'processing'}>{status}</Tag><Typography.Text>{new Date(item.requestedAt).toLocaleString()}</Typography.Text></Space>,
             children: parsed ? <Descriptions size="small" bordered column={1}>
               <Descriptions.Item label="Loại chứng từ">{parsed.documentType}</Descriptions.Item>
               <Descriptions.Item label="Độ tin cậy">{Math.round(parsed.documentTypeConfidence * 100)}%</Descriptions.Item>
