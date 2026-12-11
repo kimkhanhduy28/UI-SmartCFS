@@ -1,122 +1,128 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
+import { useMemo, useState } from 'react'
+import { App as AntApp, Avatar, Button, Card, Col, ConfigProvider, Form, Input, Layout, Menu, Row, Space, Statistic, Table, Tag, Typography } from 'antd'
+import { AppstoreOutlined, BarChartOutlined, BellOutlined, BoxPlotOutlined, CreditCardOutlined, DashboardOutlined, FileProtectOutlined, LogoutOutlined, MenuFoldOutlined, MenuUnfoldOutlined, SearchOutlined, SettingOutlined, TruckOutlined, UserOutlined, WarehouseOutlined } from '@ant-design/icons'
+import axios from 'axios'
+import type { ColumnsType } from 'antd/es/table'
 import './App.css'
 
-function App() {
-  const [count, setCount] = useState(0)
+const API = import.meta.env.VITE_API_URL ?? 'http://localhost:5298/api'
+type UserSession = { userId: string; username: string; email: string; fullName: string; accessToken: string; expiresAt: string }
+type RowData = { id: string; code?: string; name?: string; status?: string; quantity?: number; location?: string; [key: string]: unknown }
 
-  return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.tsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
-      </section>
+const menuItems = [
+  { key: 'dashboard', icon: <DashboardOutlined />, label: 'Tổng quan' },
+  { key: 'master', icon: <WarehouseOutlined />, label: 'Danh mục kho' },
+  { key: 'inbound', icon: <BoxPlotOutlined />, label: 'Nhập hàng' },
+  { key: 'inventory', icon: <AppstoreOutlined />, label: 'Tồn kho' },
+  { key: 'inspection', icon: <FileProtectOutlined />, label: 'Kiểm tra hàng' },
+  { key: 'outbound', icon: <TruckOutlined />, label: 'Xuất hàng' },
+  { key: 'documents', icon: <FileProtectOutlined />, label: 'Chứng từ' },
+  { key: 'billing', icon: <CreditCardOutlined />, label: 'Tài chính' },
+  { key: 'reports', icon: <BarChartOutlined />, label: 'Báo cáo' },
+  { key: 'settings', icon: <SettingOutlined />, label: 'Quản trị' },
+]
+const endpointMap: Record<string, string> = {
+  master: '/masterdata/customers', inbound: '/inbound/shipments', inventory: '/inventory/balances',
+  inspection: '/inspection/cargo-inspections', outbound: '/outbound/orders', documents: '/documents',
+  billing: '/billing/invoices',
+}
+const titleMap: Record<string, string> = Object.fromEntries(menuItems.map(x => [x.key, x.label]))
 
-      <div className="ticks"></div>
-
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
-
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
-  )
+function Login({ onLogin }: { onLogin: (session: UserSession) => void }) {
+  const { message } = AntApp.useApp()
+  const [loading, setLoading] = useState(false)
+  const [form] = Form.useForm()
+  const submit = async (values: { usernameOrEmail: string; password: string }) => {
+    setLoading(true)
+    try {
+      const { data } = await axios.post<UserSession>(`${API}/auth/login`, values)
+      localStorage.setItem('uiscfs.session', JSON.stringify(data))
+      onLogin(data)
+    } catch (error) {
+      const detail = axios.isAxiosError(error) ? (error.response?.data as { message?: string } | undefined)?.message : undefined
+      message.error(detail ?? 'Không thể đăng nhập. Hãy kiểm tra API và thông tin tài khoản.')
+    } finally { setLoading(false) }
+  }
+  return <div className="login-page"><Card className="login-card" bordered={false}>
+    <div className="brand-mark">UI</div><Typography.Title level={2}>U&I Smart CFS</Typography.Title>
+    <Typography.Paragraph type="secondary">Hệ thống quản lý kho CFS thông minh</Typography.Paragraph>
+    <Form form={form} layout="vertical" onFinish={submit} requiredMark={false}>
+      <Form.Item name="usernameOrEmail" label="Tên đăng nhập hoặc email" rules={[{ required: true, message: 'Nhập tài khoản' }]}><Input size="large" prefix={<UserOutlined />} placeholder="username hoặc email" /></Form.Item>
+      <Form.Item name="password" label="Mật khẩu" rules={[{ required: true, message: 'Nhập mật khẩu' }]}><Input.Password size="large" placeholder="Mật khẩu" /></Form.Item>
+      <Button type="primary" htmlType="submit" size="large" block loading={loading}>Đăng nhập</Button>
+    </Form>
+    <Typography.Text type="secondary" className="login-foot">Đăng nhập bằng tài khoản đã được quản trị viên cấp.</Typography.Text>
+  </Card></div>
 }
 
-export default App
+function Dashboard({ session, onLogout }: { session: UserSession; onLogout: () => void }) {
+  const [selected, setSelected] = useState('dashboard')
+  const [collapsed, setCollapsed] = useState(false)
+  const [rows, setRows] = useState<RowData[]>([])
+  const [loading, setLoading] = useState(false)
+  const [loaded, setLoaded] = useState(false)
+  const { message } = AntApp.useApp()
+  const client = useMemo(() => axios.create({ baseURL: API, headers: { Authorization: `Bearer ${session.accessToken}` } }), [session.accessToken])
+
+  const loadModule = async (key: string) => {
+    setSelected(key); setRows([]); setLoaded(false)
+    const endpoint = endpointMap[key]
+    if (!endpoint) return
+    setLoading(true)
+    try {
+      const { data } = await client.get(endpoint)
+      setRows(Array.isArray(data) ? data : [])
+      setLoaded(true)
+    } catch (error) {
+      const detail = axios.isAxiosError(error) ? (error.response?.data as { message?: string } | undefined)?.message : undefined
+      message.error(detail ?? `Không tải được dữ liệu ${titleMap[key]}`)
+    } finally { setLoading(false) }
+  }
+
+  const columns: ColumnsType<RowData> = [
+    { title: 'Mã', dataIndex: 'code', key: 'code', render: (_, r) => String(r.code ?? r.customerCode ?? r.shipmentCode ?? r.orderCode ?? r.documentCode ?? r.invoiceNumber ?? r.cargoCode ?? r.id).slice(0, 32) },
+    { title: 'Tên / Mô tả', dataIndex: 'name', key: 'name', render: (_, r) => String(r.name ?? r.companyName ?? r.description ?? r.cargoName ?? r.documentName ?? r.customerName ?? '—') },
+    { title: 'Trạng thái', dataIndex: 'status', key: 'status', render: v => v ? <Tag color={String(v).toLowerCase().includes('active') || String(v).toLowerCase().includes('available') ? 'green' : 'blue'}>{String(v)}</Tag> : '—' },
+    { title: 'Số lượng', dataIndex: 'quantityOnHand', key: 'quantity', render: (_, r) => String(r.quantityOnHand ?? r.quantity ?? r.totalAmount ?? '—') },
+  ]
+
+  return <Layout className="app-shell">
+    <Layout.Sider trigger={null} collapsible collapsed={collapsed} width={248} className="sidebar">
+      <div className="side-brand"><div className="brand-mark">UI</div>{!collapsed && <div><b>U&I Smart CFS</b><small>WAREHOUSE MANAGEMENT</small></div>}</div>
+      <Menu theme="dark" mode="inline" selectedKeys={[selected]} items={menuItems} onClick={({ key }) => void loadModule(key)} />
+      <div className="side-bottom"><Tag color="processing">CFS OPERATIONS</Tag></div>
+    </Layout.Sider>
+    <Layout>
+      <Layout.Header className="topbar">
+        <Space><Button type="text" icon={collapsed ? <MenuUnfoldOutlined /> : <MenuFoldOutlined />} onClick={() => setCollapsed(!collapsed)} /><Typography.Text strong>{titleMap[selected]}</Typography.Text></Space>
+        <Space><Button type="text" icon={<BellOutlined />} /><Avatar icon={<UserOutlined />} /><span className="user-name">{session.fullName || session.username}</span><Button type="text" icon={<LogoutOutlined />} onClick={onLogout}>Thoát</Button></Space>
+      </Layout.Header>
+      <Layout.Content className="content">
+        {selected === 'dashboard' ? <>
+          <div className="welcome"><div><Typography.Title level={2}>Xin chào, {session.fullName || session.username}</Typography.Title><Typography.Text type="secondary">Trung tâm vận hành kho CFS · Theo dõi và điều phối nghiệp vụ</Typography.Text></div><Button type="primary" icon={<SearchOutlined />} onClick={() => void loadModule('inventory')}>Tra cứu tồn kho</Button></div>
+          <Row gutter={[16,16]}>
+            <Col xs={24} sm={12} xl={6}><Card><Statistic title="Phân hệ nghiệp vụ" value={8} suffix="/ 8" /></Card></Col>
+            <Col xs={24} sm={12} xl={6}><Card><Statistic title="Tình trạng kết nối" value="API" valueStyle={{ color: '#16a34a' }} /></Card></Col>
+            <Col xs={24} sm={12} xl={6}><Card><Statistic title="Nền tảng" value=".NET 10" /></Card></Col>
+            <Col xs={24} sm={12} xl={6}><Card><Statistic title="Cơ sở dữ liệu" value="MySQL" /></Card></Col>
+          </Row>
+          <Card title="Truy cập nhanh" className="section-card"><Row gutter={[12,12]}>{menuItems.filter(x => x.key !== 'dashboard').map(item => <Col xs={12} md={8} xl={6} key={item.key}><Button block size="large" className="quick-link" icon={item.icon} onClick={() => void loadModule(item.key)}>{item.label}</Button></Col>)}</Row></Card>
+          <Card title="Kiến trúc hệ thống" className="section-card"><Row gutter={[16,16]}><Col xs={24} md={8}><div className="info-tile"><b>Frontend</b><span>React · TypeScript · Ant Design</span></div></Col><Col xs={24} md={8}><div className="info-tile"><b>Backend</b><span>ASP.NET Core Web API · Modular Monolith</span></div></Col><Col xs={24} md={8}><div className="info-tile"><b>Database</b><span>MySQL 8 · Entity Framework Core</span></div></Col></Row></Card>
+        </> : <Card className="section-card" title={titleMap[selected]} extra={endpointMap[selected] ? <Button icon={<SearchOutlined />} onClick={() => void loadModule(selected)}>Tải lại</Button> : null}>
+          {endpointMap[selected] ? <Table rowKey="id" columns={columns} dataSource={rows} loading={loading} pagination={{ pageSize: 10, showSizeChanger: true }} locale={{ emptyText: loaded ? 'Chưa có dữ liệu' : 'Nhấn tải lại để lấy dữ liệu' }} scroll={{ x: 700 }} /> : <Typography.Paragraph type="secondary">Phân hệ này đang được hoàn thiện giao diện và kết nối nghiệp vụ.</Typography.Paragraph>}
+        </Card>}
+        <div className="footer-note">U&I Smart CFS · Intelligent Container Freight Station Management System</div>
+      </Layout.Content>
+    </Layout>
+  </Layout>
+}
+
+export default function App() {
+  const [session, setSession] = useState<UserSession | null>(() => {
+    try { const raw = localStorage.getItem('uiscfs.session'); return raw ? JSON.parse(raw) as UserSession : null } catch { return null }
+  })
+  const logout = () => { localStorage.removeItem('uiscfs.session'); setSession(null) }
+  return <ConfigProvider theme={{ token: { colorPrimary: '#1677ff', borderRadius: 10, fontFamily: 'Inter, Segoe UI, sans-serif' } }}>
+    <AntApp>{session ? <Dashboard session={session} onLogout={logout} /> : <Login onLogin={setSession} />}</AntApp>
+  </ConfigProvider>
+}
