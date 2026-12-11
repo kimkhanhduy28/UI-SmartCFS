@@ -3,6 +3,8 @@ using MySql.Data.MySqlClient;
 using UI.SmartCFS.Infrastructure.Persistence;
 using UI.SmartCFS.Infrastructure.Features.Outbound;
 using UI.SmartCFS.Application.Features.Outbound.DTOs;
+using UI.SmartCFS.Infrastructure.Features.Inventory;
+using UI.SmartCFS.Application.Features.Inventory.DTOs;
 using Xunit;
 
 namespace UI.SmartCFS.MySqlIntegrationTests;
@@ -174,7 +176,7 @@ public sealed class MySqlMigrationTests
         }
 
         var start = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-        async Task<bool> TryReserveAsync(string taskCode)
+        async Task<Exception?> TryReserveAsync(string taskCode)
         {
             await start.Task;
             try
@@ -184,11 +186,11 @@ public sealed class MySqlMigrationTests
                 await service.CreatePickingTaskAsync(
                     new CreatePickingTaskRequest(taskCode, orderId, cargoId, locationId, 6, null, null),
                     CancellationToken.None);
-                return true;
+                return null;
             }
-            catch (Exception)
+            catch (Exception ex)
             {
-                return false;
+                return ex;
             }
         }
 
@@ -197,13 +199,123 @@ public sealed class MySqlMigrationTests
         start.SetResult(true);
         var results = await Task.WhenAll(first, second);
 
-        Assert.Single(results, x => x);
+        Assert.Single(results, x => x is null);
+        var rejected = Assert.Single(results, x => x is not null);
+        Assert.True(rejected is InvalidOperationException ||
+            rejected is MySqlException { Number: 1205 or 1213 },
+            $"Unexpected concurrent reservation failure: {rejected}");
         await using var verify = new AppDbContext(options);
         var balance = await verify.InventoryBalances.SingleAsync(x => x.Id == balanceId);
         Assert.Equal(10m, balance.QuantityOnHand);
         Assert.Equal(6m, balance.QuantityReserved);
         Assert.Equal(4m, balance.QuantityAvailable);
         Assert.Equal(1, await verify.PickingTasks.CountAsync(x => x.OutboundOrderId == orderId));
+    }
+
+
+    [Fact]
+    public async Task ConcurrentTransfersCannotMoveMoreThanAvailableStock()
+    {
+        var connectionString = Environment.GetEnvironmentVariable("SMARTCFS_MYSQL_TEST_CONNECTION");
+        Assert.False(string.IsNullOrWhiteSpace(connectionString));
+
+        var warehouseId = Guid.NewGuid();
+        var customerId = Guid.NewGuid();
+        var shipmentId = Guid.NewGuid();
+        var cargoId = Guid.NewGuid();
+        var zoneId = Guid.NewGuid();
+        var sourceLocationId = Guid.NewGuid();
+        var targetLocationId = Guid.NewGuid();
+        var balanceId = Guid.NewGuid();
+
+        var options = new DbContextOptionsBuilder<AppDbContext>()
+            .UseMySQL(connectionString!)
+            .Options;
+        await using (var seed = new AppDbContext(options))
+        {
+            await seed.Database.MigrateAsync();
+            await ExecuteAsync(seed, """
+                INSERT INTO Warehouses (Id, WarehouseCode, WarehouseName, TotalArea, IsActive, CreatedAt)
+                VALUES (@id, @code, 'Concurrent Transfer Warehouse', 100, 1, UTC_TIMESTAMP(6))
+                """, ("@id", warehouseId.ToString()), ("@code", $"MYSQL-WH-{warehouseId:N}"));
+            await ExecuteAsync(seed, """
+                INSERT INTO Customers (Id, CustomerCode, CompanyName, IsActive, CreatedAt)
+                VALUES (@id, @code, 'Concurrent Transfer Customer', 1, UTC_TIMESTAMP(6))
+                """, ("@id", customerId.ToString()), ("@code", $"MYSQL-CU-{customerId:N}"));
+            await ExecuteAsync(seed, """
+                INSERT INTO Shipments (Id, ShipmentCode, CustomerId, CargoType, Status, CreatedAt)
+                VALUES (@id, @code, @customerId, 'LCL', 'Expected', UTC_TIMESTAMP(6))
+                """, ("@id", shipmentId.ToString()), ("@code", $"MYSQL-SH-{shipmentId:N}"),
+                ("@customerId", customerId.ToString()));
+            await ExecuteAsync(seed, """
+                INSERT INTO Cargoes (Id, CargoCode, ShipmentId, CargoName, Quantity, Unit, CreatedAt)
+                VALUES (@id, @code, @shipmentId, 'Concurrent Transfer Cargo', 10, 'PCS', UTC_TIMESTAMP(6))
+                """, ("@id", cargoId.ToString()), ("@code", $"MYSQL-CA-{cargoId:N}"),
+                ("@shipmentId", shipmentId.ToString()));
+            await ExecuteAsync(seed, """
+                INSERT INTO WarehouseZones (Id, WarehouseId, ZoneCode, ZoneName, IsActive, CreatedAt)
+                VALUES (@id, @warehouseId, @code, 'Concurrent Transfer Zone', 1, UTC_TIMESTAMP(6))
+                """, ("@id", zoneId.ToString()), ("@warehouseId", warehouseId.ToString()),
+                ("@code", $"MYSQL-ZN-{zoneId:N}"));
+            await ExecuteAsync(seed, """
+                INSERT INTO WarehouseLocations (Id, ZoneId, LocationCode, IsActive, CreatedAt)
+                VALUES (@sourceId, @zoneId, @sourceCode, 1, UTC_TIMESTAMP(6)),
+                       (@targetId, @zoneId, @targetCode, 1, UTC_TIMESTAMP(6))
+                """, ("@sourceId", sourceLocationId.ToString()), ("@zoneId", zoneId.ToString()),
+                ("@sourceCode", $"MYSQL-SRC-{sourceLocationId:N}"),
+                ("@targetId", targetLocationId.ToString()), ("@targetCode", $"MYSQL-DST-{targetLocationId:N}"));
+            await ExecuteAsync(seed, """
+                INSERT INTO InventoryBalances
+                    (Id, CargoId, LocationId, QuantityOnHand, QuantityReserved, Status, LastUpdatedAt, CreatedAt)
+                VALUES (@id, @cargoId, @locationId, 10, 0, 'Available', UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))
+                """, ("@id", balanceId.ToString()), ("@cargoId", cargoId.ToString()),
+                ("@locationId", sourceLocationId.ToString()));
+        }
+
+        var start = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        async Task<Exception?> TryTransferAsync(string reference)
+        {
+            await start.Task;
+            try
+            {
+                await using var db = new AppDbContext(options);
+                var service = new InventoryService(db);
+                await service.CreateMovementAsync(
+                    new CreateInventoryMovementRequest(cargoId, sourceLocationId, targetLocationId,
+                        "TRANSFER", 6, reference, "MySQL concurrent transfer test"),
+                    null, CancellationToken.None);
+                return null;
+            }
+            catch (Exception ex)
+            {
+                return ex;
+            }
+        }
+
+        var first = TryTransferAsync($"MYSQL-TRANSFER-{Guid.NewGuid():N}");
+        var second = TryTransferAsync($"MYSQL-TRANSFER-{Guid.NewGuid():N}");
+        start.SetResult(true);
+        var results = await Task.WhenAll(first, second);
+
+        Assert.Single(results, x => x is null);
+        var rejected = Assert.Single(results, x => x is not null);
+        Assert.True(rejected is InvalidOperationException ||
+            rejected is MySqlException { Number: 1205 or 1213 },
+            $"Unexpected concurrent transfer failure: {rejected}");
+
+        await using var verify = new AppDbContext(options);
+        var source = await verify.InventoryBalances.SingleAsync(
+            x => x.CargoId == cargoId && x.LocationId == sourceLocationId);
+        var destination = await verify.InventoryBalances.SingleAsync(
+            x => x.CargoId == cargoId && x.LocationId == targetLocationId);
+        Assert.Equal(4m, source.QuantityOnHand);
+        Assert.Equal(0m, source.QuantityReserved);
+        Assert.Equal(6m, source.QuantityAvailable);
+        Assert.Equal(6m, destination.QuantityOnHand);
+        Assert.Equal(0m, destination.QuantityReserved);
+        Assert.Equal(6m, destination.QuantityAvailable);
+        Assert.Equal(1, await verify.InventoryMovements.CountAsync(
+            x => x.CargoId == cargoId && x.MovementType == "TRANSFER"));
     }
 
     private static async Task<int> ExecuteAsync(
