@@ -6,11 +6,11 @@ public sealed class LocalDocumentFileStorage : IDocumentFileStorage
 {
     private readonly string _root;
 
-    public LocalDocumentFileStorage(IConfiguration configuration, Microsoft.AspNetCore.Hosting.IWebHostEnvironment environment)
+    public LocalDocumentFileStorage(IConfiguration configuration)
     {
         var configured = configuration["Documents:StorageRoot"];
         _root = Path.GetFullPath(string.IsNullOrWhiteSpace(configured)
-            ? Path.Combine(environment.ContentRootPath, "App_Data", "documents")
+            ? Path.Combine(AppContext.BaseDirectory, "App_Data", "documents")
             : configured);
     }
 
