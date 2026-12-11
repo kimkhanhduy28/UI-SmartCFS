@@ -105,7 +105,7 @@ await using (var scope = app.Services.CreateAsyncScope())
 {
     var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
     await dbContext.Database.MigrateAsync();
-    await IdentityDataSeeder.SeedAsync(dbContext);
+    await IdentityDataSeeder.SeedAsync(dbContext, scope.ServiceProvider.GetRequiredService<IConfiguration>());
 }
 
 app.Run();
