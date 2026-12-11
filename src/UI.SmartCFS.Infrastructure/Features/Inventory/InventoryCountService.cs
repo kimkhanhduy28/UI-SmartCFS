@@ -94,6 +94,18 @@ public sealed class InventoryCountService : IInventoryCountService
         count.Status="Approved";count.ApprovedBy=userId;
         await _db.SaveChangesAsync(ct);await tx.CommitAsync(ct);return await DtoAsync(id,ct);
     }
+    public async Task<InventoryCountDto?> CancelCountAsync(Guid id,Guid? userId,CancellationToken ct)
+    {
+        await using var tx=await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable,ct);
+        var count=await _db.InventoryCounts.FirstOrDefaultAsync(x=>x.Id==id,ct);
+        if(count is null)return null;
+        if(count.Status!="Pending")throw new InvalidOperationException("Chỉ phiếu kiểm kê đang chờ mới được hủy.");
+        count.Status="Cancelled";
+        await _db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
+        return await DtoAsync(id,ct);
+    }
+
     private async Task<InventoryCountDto> DtoAsync(Guid id,CancellationToken ct)
     {
         var h=await _db.InventoryCounts.Where(x=>x.Id==id).Select(x=>new{x.Id,x.CountCode,x.WarehouseId,WarehouseName=_db.Warehouses.Where(w=>w.Id==x.WarehouseId).Select(w=>w.WarehouseName).FirstOrDefault()??"",x.LocationId,x.CountDate,x.Status,x.CreatedBy,x.ApprovedBy,x.Notes}).SingleAsync(ct);
