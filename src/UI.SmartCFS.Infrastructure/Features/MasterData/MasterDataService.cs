@@ -192,6 +192,7 @@ public sealed class MasterDataService : IMasterDataService
                               select new
                               {
                                   balance.QuantityOnHand,
+                                  balance.QuantityReserved,
                                   Weight = cargo.Quantity > 0 ? (cargo.GrossWeight ?? 0m) / cargo.Quantity * balance.QuantityOnHand : 0m,
                                   Volume = cargo.Quantity > 0 ? (cargo.Volume ?? 0m) / cargo.Quantity * balance.QuantityOnHand : 0m
                               }).ToListAsync(ct);
