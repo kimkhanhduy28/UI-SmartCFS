@@ -342,7 +342,7 @@ public sealed class InboundService : IInboundService
         ValidateCargo(r.CargoName, r.Quantity, r.Unit, r.GrossWeight, r.Volume);
         var e = await _db.Cargoes.FirstOrDefaultAsync(x => x.Id == id, ct);
         if (e is null) return null;
-        if (!await _db.Shipments.AnyAsync(x => x.Id == r.ShipmentId && x.Customer.IsActive, ct))
+        if (!await _db.Shipments.AnyAsync(x => x.Id == r.ShipmentId && _db.Customers.Any(c => c.Id == x.CustomerId && c.IsActive), ct))
             throw new InvalidOperationException("Lô hàng không tồn tại hoặc khách hàng đã ngừng hoạt động.");
         if (e.ShipmentId != r.ShipmentId &&
             (await _db.InboundReceipts.AnyAsync(x => x.ShipmentId == e.ShipmentId, ct) ||
