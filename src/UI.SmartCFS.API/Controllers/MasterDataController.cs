@@ -7,7 +7,7 @@ namespace UI.SmartCFS.API.Controllers;
 
 [ApiController]
 [Route("api/master-data")]
-[Authorize]
+[Authorize(Roles = "ADMIN,MANAGER,STAFF")]
 public sealed class MasterDataController : ControllerBase
 {
     private readonly IMasterDataService _service;
