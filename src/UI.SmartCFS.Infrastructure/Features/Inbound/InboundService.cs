@@ -358,13 +358,20 @@ public sealed class InboundService : IInboundService
         var code = r.CargoCode.Trim();
         if (await _db.Cargoes.AnyAsync(x => x.Id != id && x.CargoCode == code, ct))
             throw new InvalidOperationException("Mã hàng hóa đã tồn tại.");
-        var hasStockHistory = await _db.InventoryMovements.AnyAsync(x => x.CargoId == id, ct) ||
-            await _db.InventoryBalances.AnyAsync(x => x.CargoId == id, ct);
-        if (hasStockHistory &&
+        var hasOperationalHistory =
+            await _db.InventoryMovements.AnyAsync(x => x.CargoId == id, ct) ||
+            await _db.InventoryBalances.AnyAsync(x => x.CargoId == id, ct) ||
+            await _db.CargoInspections.AnyAsync(x => x.CargoId == id, ct) ||
+            await _db.CargoDiscrepancies.AnyAsync(x => x.CargoId == id, ct) ||
+            await _db.CargoHolds.AnyAsync(x => x.CargoId == id, ct) ||
+            await _db.OutboundOrderDetails.AnyAsync(x => x.CargoId == id, ct) ||
+            await _db.PickingTasks.AnyAsync(x => x.CargoId == id, ct) ||
+            await _db.InventoryCountDetails.AnyAsync(x => x.CargoId == id, ct);
+        if (hasOperationalHistory &&
             (e.CargoCode != code || e.ShipmentId != r.ShipmentId || e.Quantity != r.Quantity ||
              e.Unit != r.Unit.Trim() || e.GrossWeight != r.GrossWeight || e.Volume != r.Volume))
             throw new InvalidOperationException(
-                "Hàng hóa đã phát sinh tồn kho hoặc lịch sử luân chuyển. Không thể thay đổi mã hàng, lô hàng, số lượng, đơn vị, khối lượng hoặc thể tích; chỉ được cập nhật thông tin mô tả.");
+                "Hàng hóa đã phát sinh nghiệp vụ vận hành. Không thể thay đổi mã hàng, lô hàng, số lượng, đơn vị, khối lượng hoặc thể tích; chỉ được cập nhật thông tin mô tả.");
         e.CargoCode = code; e.ShipmentId = r.ShipmentId; e.CargoName = r.CargoName.Trim();
         e.HSCode = Clean(r.HSCode); e.Description = Clean(r.Description); e.Quantity = r.Quantity;
         e.Unit = r.Unit.Trim(); e.GrossWeight = r.GrossWeight; e.Volume = r.Volume;
