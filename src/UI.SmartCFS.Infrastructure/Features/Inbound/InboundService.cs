@@ -210,7 +210,7 @@ public sealed class InboundService : IInboundService
                 .OrderByDescending(x => x.CreatedAt)
                 .Select(x => new { x.CargoInspectionId, x.Status, x.DiscrepancyCode, x.CreatedAt })
                 .ToListAsync(ct))
-                .Select(x => (x.CargoInspectionId, x.Status, x.DiscrepancyCode, x.CreatedAt)).ToList();
+                .Select(x => (InspectionId: x.CargoInspectionId, Status: x.Status, Code: x.DiscrepancyCode, CreatedAt: x.CreatedAt)).ToList();
 
         var movements = await _db.InventoryMovements.AsNoTracking()
             .Where(x => x.ReferenceCode == receipt.ReceiptCode && x.MovementType == "IN")
