@@ -197,11 +197,16 @@ public sealed class InboundService : IInboundService
             .FirstOrDefaultAsync(x => x.Id == id, ct);
         if (receipt is null) return null;
 
-        var cargoItems = await _db.Cargoes.AsNoTracking()
-            .Where(x => x.ShipmentId == receipt.ShipmentId)
-            .OrderBy(x => x.CargoCode).ToListAsync(ct);
         var inspections = await _db.CargoInspections.AsNoTracking()
             .Where(x => x.InboundReceiptId == id).ToListAsync(ct);
+        // A shipment may be split across multiple inbound receipts. Reconcile only
+        // cargo explicitly inspected against this receipt, not every cargo on shipment.
+        var receiptCargoIds = inspections.Select(x => x.CargoId).Distinct().ToArray();
+        var cargoItems = receiptCargoIds.Length == 0
+            ? new List<Cargo>()
+            : await _db.Cargoes.AsNoTracking()
+                .Where(x => receiptCargoIds.Contains(x.Id) && x.ShipmentId == receipt.ShipmentId)
+                .OrderBy(x => x.CargoCode).ToListAsync(ct);
         var inspectionIds = inspections.Select(x => x.Id).ToArray();
         var discrepancies = inspectionIds.Length == 0
             ? new List<(Guid InspectionId, string Status, string Code, DateTime CreatedAt)>()
