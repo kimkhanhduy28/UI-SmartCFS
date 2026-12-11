@@ -201,8 +201,7 @@ public sealed class MySqlMigrationTests
 
         Assert.Single(results, x => x is null);
         var rejected = Assert.Single(results, x => x is not null);
-        Assert.True(rejected is InvalidOperationException ||
-            rejected is MySqlException { Number: 1205 or 1213 },
+        Assert.True(IsExpectedConcurrencyConflict(rejected),
             $"Unexpected concurrent reservation failure: {rejected}");
         await using var verify = new AppDbContext(options);
         var balance = await verify.InventoryBalances.SingleAsync(x => x.Id == balanceId);
@@ -299,8 +298,7 @@ public sealed class MySqlMigrationTests
 
         Assert.Single(results, x => x is null);
         var rejected = Assert.Single(results, x => x is not null);
-        Assert.True(rejected is InvalidOperationException ||
-            rejected is MySqlException { Number: 1205 or 1213 },
+        Assert.True(IsExpectedConcurrencyConflict(rejected),
             $"Unexpected concurrent transfer failure: {rejected}");
 
         await using var verify = new AppDbContext(options);
@@ -316,6 +314,19 @@ public sealed class MySqlMigrationTests
         Assert.Equal(6m, destination.QuantityAvailable);
         Assert.Equal(1, await verify.InventoryMovements.CountAsync(
             x => x.CargoId == cargoId && x.MovementType == "TRANSFER"));
+    }
+
+    private static bool IsExpectedConcurrencyConflict(Exception exception)
+    {
+        for (Exception? current = exception; current is not null; current = current.InnerException)
+        {
+            if (current is InvalidOperationException)
+                return true;
+            if (current is MySqlException { Number: 1205 or 1213 })
+                return true;
+        }
+
+        return false;
     }
 
     private static async Task<int> ExecuteAsync(
