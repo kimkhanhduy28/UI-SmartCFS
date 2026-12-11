@@ -49,6 +49,21 @@ public sealed class EndToEndWarehouseWorkflowTests
             new CreateInboundReceiptRequest("RCV-E2E-001", shipment.Id, container.Id,
                 DateTime.UtcNow, "Received in good condition"), null, CancellationToken.None);
 
+        // Record physical receipt inspection before posting stock to inventory.
+        db.CargoInspections.Add(new CargoInspection
+        {
+            InspectionCode = "INSP-INBOUND-E2E-001",
+            CargoId = cargo.Id,
+            InboundReceiptId = receipt.Id,
+            InspectionType = "Inbound",
+            ExpectedQuantity = 10,
+            ActualQuantity = 10,
+            Condition = "Good",
+            Status = "Completed",
+            InspectedAt = DateTime.UtcNow
+        });
+        await db.SaveChangesAsync();
+
         var stored = await inbound.PutawayReceiptAsync(
             receipt.Id,
             new PutawayInboundReceiptRequest(new[]
