@@ -20,6 +20,8 @@ class FakeOcrEngine:
 
     def ocr(self, _path, cls=True):
         self.calls += 1
+        if not self.text:
+            return [[]]
         return [[[[0, 0], (self.text, 0.99)]]]
 
 
@@ -40,11 +42,11 @@ def make_image(format_name="PNG"):
     return output.getvalue()
 
 
-def make_multipage_tiff():
-    first = Image.new("RGB", (80, 60), "white")
-    second = Image.new("RGB", (80, 60), "black")
+def make_multipage_tiff(page_count=2):
+    frames = [Image.new("RGB", (80, 60), "white" if i % 2 == 0 else "black")
+              for i in range(page_count)]
     output = io.BytesIO()
-    first.save(output, format="TIFF", save_all=True, append_images=[second])
+    frames[0].save(output, format="TIFF", save_all=True, append_images=frames[1:])
     return output.getvalue()
 
 
@@ -85,6 +87,28 @@ class OcrEndpointTests(unittest.TestCase):
         self.assertEqual(200, response.status_code)
         self.assertEqual(2, response.json()["pageCount"])
         self.assertEqual(2, self.engine.calls)
+
+    def test_pdf_over_page_limit_is_rejected_before_ocr(self):
+        response = self.client.post(
+            "/ocr", files={"file": ("too-many.pdf", make_pdf(16), "application/pdf")}
+        )
+        self.assertEqual(413, response.status_code)
+        self.assertEqual(0, self.engine.calls)
+
+    def test_tiff_over_frame_limit_is_rejected_before_ocr(self):
+        response = self.client.post(
+            "/ocr", files={"file": ("too-many.tiff", make_multipage_tiff(16), "image/tiff")}
+        )
+        self.assertEqual(413, response.status_code)
+        self.assertEqual(0, self.engine.calls)
+
+    def test_empty_ocr_text_returns_unprocessable_entity(self):
+        self.engine.text = ""
+        response = self.client.post(
+            "/ocr", files={"file": ("blank.png", make_image(), "image/png")}
+        )
+        self.assertEqual(422, response.status_code)
+        self.assertEqual(1, self.engine.calls)
 
     def test_single_image_upload_is_supported(self):
         response = self.client.post(
