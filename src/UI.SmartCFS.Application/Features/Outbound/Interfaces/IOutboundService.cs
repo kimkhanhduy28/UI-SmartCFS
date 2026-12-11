@@ -6,7 +6,7 @@ public interface IOutboundService
 {
     Task<IReadOnlyList<OutboundOrderDto>> GetOrdersAsync(string? status, Guid? customerId, CancellationToken ct);
     Task<OutboundOrderDto> CreateOrderAsync(CreateOutboundOrderRequest request, Guid? userId, CancellationToken ct);
-    Task<OutboundOrderDto?> UpdateOrderStatusAsync(Guid id, string status, CancellationToken ct);
+    Task<OutboundOrderDto?> UpdateOrderStatusAsync(Guid id, string status, Guid? userId, CancellationToken ct);
     Task<IReadOnlyList<PickingTaskDto>> GetPickingTasksAsync(Guid? orderId, string? status, CancellationToken ct);
     Task<PickingTaskDto> CreatePickingTaskAsync(CreatePickingTaskRequest request, CancellationToken ct);
     Task<PickingTaskDto?> CompletePickingTaskAsync(Guid id, CompletePickingTaskRequest request, Guid? userId, CancellationToken ct);
