@@ -104,3 +104,57 @@ Container number, type and maximum weight can no longer be changed after an inbo
 ## Inbound bill-of-lading history protection (2026-12-12)
 
 After an inbound receipt exists for a shipment, the bill of lading's number and shipment association can no longer be changed. Bill-of-lading deletion is also blocked once the shipment has receipts, cargo, service charges, or shipment documents. Regression tests cover attempted identity changes and deletion after receipt creation. These changes are committed and await CI results.
+
+
+---
+
+## Chu kỳ 02 – OpenAI-ready OCR, schema và bàn giao liên tục
+
+**Ngày:** 12/12/2026 (UTC+7)  
+**Mục tiêu:** đưa OCR chứng từ CFS/LCL sang kiến trúc kết hợp PaddleOCR + rule fallback + OpenAI tùy chọn; bảo đảm khi chat bị gián đoạn AI khác có thể tiếp tục mà không mất bối cảnh.
+
+### Đã triển khai
+- PaddleOCR tiếp tục đọc PDF/ảnh và tạo OCR text.
+- Rule-based extraction được giữ làm fallback khi thiếu `OPENAI_API_KEY` hoặc OpenAI gặp lỗi.
+- Thêm provider OpenAI tùy chọn tại `ai-services/document-ocr/ocr_ai.py`.
+- Cấu hình bằng secret môi trường `OPENAI_API_KEY`; `OPENAI_MODEL` có thể thay đổi, mặc định code hiện tại là `gpt-4.1-mini`.
+- Structured output dùng strict JSON Schema; validate bằng Pydantic trước khi trả về.
+- Trường hiện tại: B/L number, container numbers, shipper, consignee, package count, gross/net weight, volume và confidence theo field.
+- Giữ human review bắt buộc; AI không tự tạo Shipment/Cargo/Receipt hoặc ghi tồn kho.
+- UI hiển thị provider/model, confidence và cảnh báo khi fallback.
+- Sửa JSX warning map sau khi CI phát hiện lỗi frontend; source fix commit `ecc35d319c840d817a3505a3c4213a99c7d57c36`.
+- Không đưa API key vào Git, frontend, appsettings hoặc log.
+
+### Bằng chứng kiểm thử
+- CI #517: https://github.com/kimkhanhduy28/UI-SmartCFS/actions/runs/48897809226
+- CI #518: https://github.com/kimkhanhduy28/UI-SmartCFS/actions/runs/48897814240
+- Python OCR: 12/12 tests SUCCESS ở cả hai run.
+- React frontend build: SUCCESS ở cả hai run.
+- CI #517: .NET restore và build SUCCESS; .NET test đang chạy ở lần kiểm tra gần nhất; MySQL migration integration chưa bắt đầu.
+- CI #518: backend build đang chạy ở lần kiểm tra gần nhất.
+- OpenAI API thật chưa được gọi vì chưa có secret trong CI/runtime.
+- Chưa đánh giá accuracy trên bộ chứng từ CFS/LCL có ground-truth.
+
+### Việc còn mở
+1. Poll CI #517/#518 tới kết quả cuối, đặc biệt .NET test và MySQL migration integration.
+2. Kiểm thử endpoint với PDF scan, ảnh chụp, multi-page, file hỏng, ảnh xoay và OCR text rỗng.
+3. Kiểm tra toàn luồng Python → .NET AIRequest/AIResult → UI/history.
+4. OCR text hiện giới hạn 50.000 ký tự; thiết kế page-aware/chunked extraction để không mất nội dung cuối tài liệu.
+5. Bổ sung schema theo chứng từ thực tế: marks & numbers, commodity, seal, package type, dimensions, notify party, vessel/voyage, POL/POD, ETD/ETA.
+6. Chuẩn bị chứng từ CFS/LCL đã ẩn dữ liệu nhạy cảm cùng ground-truth để đo OCR/field extraction.
+7. Khi key được cấu hình an toàn, kiểm tra OpenAI thật: auth, timeout, rate limit, refusal/empty/malformed output, outage và retry policy.
+8. Model tự khai confidence chưa được calibration; không coi là xác suất thống kê đã kiểm chứng.
+
+### Bước tiếp theo theo thứ tự
+1. Hoàn tất CI #517/#518 và sửa mọi lỗi.
+2. Test endpoint OCR và đường đi Python → .NET → UI bằng fixtures.
+3. Thiết kế page-aware/chunked extraction + schema versioning.
+4. Mở rộng field schema theo từng loại chứng từ CFS/LCL.
+5. Chỉ sau đó cấu hình secret OpenAI và chạy integration test có kiểm soát.
+
+### Handoff / quy tắc chu kỳ từ nay
+- Mỗi chu kỳ phải ghi ngày, mục tiêu, files/commits, bằng chứng build/test/CI, việc còn mở và bước tiếp theo.
+- Không ghi "pass" nếu chưa có log/run kết thúc thành công; tách rõ code/build/test/real-document acceptance.
+- Sau mỗi nhóm việc đáng kể hoặc trước nguy cơ gián đoạn, cập nhật cả `docs/PROJECT_PROGRESS.md` và `docs/CONTINUATION_NOTES.md`.
+- AI tiếp quản phải đọc hai file, fetch HEAD/PR thật và poll CI mới nhất trước khi thay đổi code.
+- Giữ PR #3 Open + Draft; không merge hoặc đổi trạng thái khi chưa được yêu cầu.
