@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { App as AntApp, Avatar, Button, Card, Col, ConfigProvider, Form, Input, Layout, Menu, Row, Space, Statistic, Table, Tag, Typography } from 'antd'
-import { AppstoreOutlined, BarChartOutlined, BellOutlined, BoxPlotOutlined, CreditCardOutlined, DashboardOutlined, FileProtectOutlined, LogoutOutlined, MenuFoldOutlined, MenuUnfoldOutlined, SearchOutlined, SettingOutlined, TruckOutlined, UserOutlined, WarehouseOutlined } from '@ant-design/icons'
+import { AppstoreOutlined, BarChartOutlined, BellOutlined, BoxPlotOutlined, CreditCardOutlined, DashboardOutlined, FileProtectOutlined, LogoutOutlined, MenuFoldOutlined, MenuUnfoldOutlined, Progress, SearchOutlined, SettingOutlined, TruckOutlined, UserOutlined, WarehouseOutlined } from '@ant-design/icons'
 import axios from 'axios'
 import type { ColumnsType } from 'antd/es/table'
 import MasterDataPage from './modules/master-data/MasterDataPage'
@@ -110,6 +110,21 @@ function Dashboard({ session, onLogout }: { session: UserSession; onLogout: () =
             <Col xs={24} sm={12} xl={6}><Card><Statistic title="Nền tảng" value=".NET 10" /></Card></Col>
             <Col xs={24} sm={12} xl={6}><Card><Statistic title="Cơ sở dữ liệu" value="MySQL" /></Card></Col>
           </Row>
+          <Card title="Tiến độ dự án" className="section-card">
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 12, flexWrap: 'wrap' }}>
+              <div><Typography.Title level={2} style={{ margin: 0 }}>35%</Typography.Title><Typography.Text type="secondary">Ước tính hoàn thành theo phạm vi chức năng đã có mã nguồn</Typography.Text></div>
+              <Tag color="processing">Đang phát triển</Tag>
+            </div>
+            <Progress percent={35} status="active" strokeWidth={12} />
+            <Row gutter={[12, 12]} style={{ marginTop: 12 }}>
+              <Col xs={24} md={8}><div className="info-tile"><b>Đã có nền tảng</b><span>Đăng nhập, cấu trúc backend, dữ liệu nghiệp vụ và kết nối API nền tảng.</span></div></Col>
+              <Col xs={24} md={8}><div className="info-tile"><b>Đang ưu tiên</b><span>Danh mục kho, nhập kho, tồn kho, điều chuyển, kiểm kê và xuất kho.</span></div></Col>
+              <Col xs={24} md={8}><div className="info-tile"><b>Còn phải làm</b><span>Hoàn thiện giao diện các phân hệ, kiểm thử tích hợp, bảo mật và triển khai.</span></div></Col>
+            </Row>
+            <Typography.Paragraph type="secondary" style={{ marginTop: 12, marginBottom: 0 }}>
+              Đây là mức ước tính tiến độ mã nguồn, chưa phải tỷ lệ nghiệm thu. Chỉ nâng phần trăm khi chức năng được kiểm tra build và luồng nghiệp vụ.
+            </Typography.Paragraph>
+          </Card>
           <Card title="Truy cập nhanh" className="section-card"><Row gutter={[12,12]}>{menuItems.filter(x => x.key !== 'dashboard').map(item => <Col xs={12} md={8} xl={6} key={item.key}><Button block size="large" className="quick-link" icon={item.icon} onClick={() => void loadModule(item.key)}>{item.label}</Button></Col>)}</Row></Card>
           <Card title="Kiến trúc hệ thống" className="section-card"><Row gutter={[16,16]}><Col xs={24} md={8}><div className="info-tile"><b>Frontend</b><span>React · TypeScript · Ant Design</span></div></Col><Col xs={24} md={8}><div className="info-tile"><b>Backend</b><span>ASP.NET Core Web API · Modular Monolith</span></div></Col><Col xs={24} md={8}><div className="info-tile"><b>Database</b><span>MySQL 8 · Entity Framework Core</span></div></Col></Row></Card>
         </> : <Card className="section-card" title={titleMap[selected]} extra={endpointMap[selected] ? <Button icon={<SearchOutlined />} onClick={() => void loadModule(selected)}>Tải lại</Button> : null}>
