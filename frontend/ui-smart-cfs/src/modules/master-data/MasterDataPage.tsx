@@ -56,7 +56,7 @@ export default function MasterDataPage({client}:{client:AxiosInstance}){
  }
  const remove=async(id:string)=>{try{await client.delete(`${current.path}/${id}`);message.success('Đã xóa dữ liệu');await load()}catch(e){message.error(axios.isAxiosError(e)?String((e.response?.data as {message?:string})?.message??'Không thể xóa dữ liệu'):'Không thể xóa dữ liệu')}}
  const columns:ColumnsType<RecordRow>=[
-  ...current.columns.map(c=>({title:c.title,dataIndex:c.dataIndex,key:c.dataIndex,render:(v:unknown,row:RecordRow)=>c.dataIndex==='isActive'?<Tag color={v?'green':'default'}>{v?'Hoạt động':'Ngừng'}</Tag>:String(v??'—')})),
+  ...current.columns.map(c=>({title:c.title,dataIndex:c.dataIndex,key:c.dataIndex,render:(v:unknown)=>c.dataIndex==='isActive'?<Tag color={v?'green':'default'}>{v?'Hoạt động':'Ngừng'}</Tag>:String(v??'—')})),
   {title:'Trạng thái',dataIndex:'isActive',key:'isActive',render:v=><Tag color={v?'green':'default'}>{v?'Hoạt động':'Ngừng'}</Tag>},
   {title:'Thao tác',key:'actions',fixed:'right',width:130,render:(_,row)=><Space><Button type="text" icon={<EditOutlined/>} onClick={()=>openEdit(row)}/><Popconfirm title="Xóa bản ghi này?" description="Nếu đã phát sinh nghiệp vụ, hệ thống sẽ từ chối xóa." onConfirm={()=>void remove(row.id)}><Button danger type="text" icon={<DeleteOutlined/>}/></Popconfirm></Space>}
  ]
