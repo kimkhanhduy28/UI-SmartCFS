@@ -26,11 +26,15 @@ def get_engine() -> PaddleOCR:
 
 def pages_from_bytes(data: bytes, extension: str) -> list[Image.Image]:
     if extension == ".pdf":
-        pdf = fitz.open(stream=data, filetype="pdf")
-        if pdf.page_count > 15:
-            raise HTTPException(413, "PDF vượt quá giới hạn 15 trang.")
-        return [Image.open(io.BytesIO(page.get_pixmap(matrix=fitz.Matrix(2, 2)).tobytes("png"))).convert("RGB")
-                for page in pdf]
+        with fitz.open(stream=data, filetype="pdf") as pdf:
+            if pdf.page_count > 15:
+                raise HTTPException(413, "PDF vượt quá giới hạn 15 trang.")
+            pages: list[Image.Image] = []
+            for page in pdf:
+                rendered = page.get_pixmap(matrix=fitz.Matrix(2, 2)).tobytes("png")
+                with Image.open(io.BytesIO(rendered)) as image:
+                    pages.append(image.convert("RGB"))
+            return pages
     image = Image.open(io.BytesIO(data)).convert("RGB")
     return [image]
 
@@ -91,9 +95,13 @@ async def recognize(file: UploadFile = File(...)) -> dict[str, Any]:
         engine = get_engine()
         page_texts: list[str] = []
         for page in pages:
-            with tempfile.NamedTemporaryFile(suffix=".png") as temp:
-                page.save(temp.name, format="PNG")
-                result = engine.ocr(temp.name, cls=True)
+            # Use a temporary directory instead of an open NamedTemporaryFile:
+            # PaddleOCR reopens the image by path, which fails on Windows while
+            # NamedTemporaryFile's handle is still open.
+            with tempfile.TemporaryDirectory() as temp_dir:
+                image_path = Path(temp_dir) / "page.png"
+                page.save(image_path, format="PNG")
+                result = engine.ocr(str(image_path), cls=True)
             lines = []
             for block in result or []:
                 for item in block or []:
