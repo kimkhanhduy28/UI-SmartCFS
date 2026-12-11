@@ -104,6 +104,52 @@ public sealed class BillingWorkflowTests
         Assert.Empty(await db.Payments.ToListAsync());
     }
 
+    [Theory]
+    [InlineData(10.001)]
+    [InlineData(10000000000000000.00)]
+    public async Task PaymentAmountOutsideDatabasePrecisionIsRejected(decimal amount)
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<AppDbContext>().UseSqlite(connection).Options;
+        await using var db = new AppDbContext(options);
+        await db.Database.EnsureCreatedAsync();
+
+        var (customer, invoice) = CreateInvoice();
+        db.AddRange(customer, invoice);
+        await db.SaveChangesAsync();
+
+        var billing = new BillingService(db);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => billing.RecordPaymentAsync(
+            invoice.Id, Payment("PAY-PRECISION", amount, "TX-PRECISION"), null, CancellationToken.None));
+
+        var unchanged = await db.Invoices.SingleAsync(x => x.Id == invoice.Id);
+        Assert.Equal(0m, unchanged.PaidAmount);
+        Assert.Empty(await db.Payments.ToListAsync());
+    }
+
+    [Fact]
+    public async Task OverlongTransactionReferenceIsRejectedBeforeDatabaseWrite()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<AppDbContext>().UseSqlite(connection).Options;
+        await using var db = new AppDbContext(options);
+        await db.Database.EnsureCreatedAsync();
+
+        var (customer, invoice) = CreateInvoice();
+        db.AddRange(customer, invoice);
+        await db.SaveChangesAsync();
+
+        var billing = new BillingService(db);
+        var request = Payment("PAY-LONG-REF", 10m, new string('R', 101));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => billing.RecordPaymentAsync(
+            invoice.Id, request, null, CancellationToken.None));
+
+        Assert.Equal(0m, (await db.Invoices.SingleAsync(x => x.Id == invoice.Id)).PaidAmount);
+        Assert.Empty(await db.Payments.ToListAsync());
+    }
+
     [Fact]
     public async Task DuplicateTransactionReferenceIsRejectedWithoutChangingInvoice()
     {
