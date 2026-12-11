@@ -18,8 +18,11 @@ public sealed class InventoryCountsController(AppDbContext db) : ControllerBase
     {
         if (!await db.Warehouses.AnyAsync(x => x.Id == r.WarehouseId && x.IsActive, ct))
             return BadRequest(new { message = "Kho không tồn tại hoặc đã khóa." });
-        if (r.LocationId.HasValue && !await db.WarehouseLocations.AnyAsync(x => x.Id == r.LocationId && x.IsActive, ct))
-            return BadRequest(new { message = "Vị trí kiểm kê không hợp lệ." });
+        if (r.LocationId.HasValue && !await (from location in db.WarehouseLocations
+            join zone in db.WarehouseZones on location.ZoneId equals zone.Id
+            where location.Id == r.LocationId && location.IsActive && zone.WarehouseId == r.WarehouseId
+            select location.Id).AnyAsync(ct))
+            return BadRequest(new { message = "Vị trí kiểm kê không thuộc kho đã chọn hoặc không hoạt động." });
         var count = new InventoryCount
         {
             CountCode = $"CNT-{DateTime.UtcNow:yyyyMMddHHmmss}",
@@ -36,6 +39,13 @@ public sealed class InventoryCountsController(AppDbContext db) : ControllerBase
         var count = await db.InventoryCounts.SingleOrDefaultAsync(x => x.Id == id, ct);
         if (count is null) return NotFound(new { message = "Không tìm thấy phiếu kiểm kê." });
         if (count.Status != "InProgress") return Conflict(new { message = "Phiếu kiểm kê không còn ở trạng thái thực hiện." });
+        if (r.ActualQuantity < 0) return BadRequest(new { message = "Số lượng thực tế không được âm." });
+        var validLocation = await (from location in db.WarehouseLocations
+            join zone in db.WarehouseZones on location.ZoneId equals zone.Id
+            where location.Id == r.LocationId && location.IsActive && zone.WarehouseId == count.WarehouseId
+                && (!count.LocationId.HasValue || count.LocationId.Value == location.Id)
+            select location.Id).AnyAsync(ct);
+        if (!validLocation) return BadRequest(new { message = "Vị trí không thuộc phạm vi phiếu kiểm kê." });
         var balance = await db.InventoryBalances.SingleOrDefaultAsync(x => x.CargoId == r.CargoId && x.LocationId == r.LocationId, ct);
         if (balance is null) return BadRequest(new { message = "Không có tồn hệ thống cho mã hàng tại vị trí này." });
         var detail = await db.InventoryCountDetails.SingleOrDefaultAsync(x => x.InventoryCountId == id && x.CargoId == r.CargoId && x.LocationId == r.LocationId, ct);
