@@ -192,4 +192,60 @@ public sealed class InboundWorkflowTests
         Assert.True(await db.CargoHolds.AnyAsync(x => x.Id == hold.Id && x.Status == "Active"));
     }
 
+
+    [Fact]
+    public async Task ContainerIdentityCannotChangeAfterInboundReceiptExists()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<AppDbContext>().UseSqlite(connection).Options;
+        await using var db = new AppDbContext(options);
+        await db.Database.EnsureCreatedAsync();
+
+        var customer = new Customer { CustomerCode = "CUS-CONT-HIST", CompanyName = "Container history customer" };
+        var shipment = new Shipment
+        {
+            ShipmentCode = "SHIP-CONT-HIST",
+            CustomerId = customer.Id,
+            CargoType = "LCL"
+        };
+        var container = new Container
+        {
+            ContainerNumber = "CONT-HIST-001",
+            ContainerType = "20GP",
+            MaxWeight = 28000
+        };
+        var receipt = new InboundReceipt
+        {
+            ReceiptCode = "RCV-CONT-HIST",
+            ShipmentId = shipment.Id,
+            ContainerId = container.Id,
+            ReceivedAt = DateTime.UtcNow
+        };
+        db.AddRange(customer, shipment, container, receipt);
+        await db.SaveChangesAsync();
+
+        var service = new InboundService(db);
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.UpdateContainerAsync(
+                container.Id,
+                new UpdateContainerRequest("CONT-CHANGED", "40HC", 30000, container.SealNumber,
+                    container.Status, container.ArrivalDate),
+                CancellationToken.None));
+
+        var unchanged = await db.Containers.SingleAsync(x => x.Id == container.Id);
+        Assert.Equal("CONT-HIST-001", unchanged.ContainerNumber);
+        Assert.Equal("20GP", unchanged.ContainerType);
+        Assert.Equal(28000m, unchanged.MaxWeight);
+
+        var sealUpdate = await service.UpdateContainerAsync(
+            container.Id,
+            new UpdateContainerRequest(container.ContainerNumber, container.ContainerType,
+                container.MaxWeight, "SEAL-UPDATED", "Arrived", DateTime.UtcNow),
+            CancellationToken.None);
+
+        Assert.NotNull(sealUpdate);
+        Assert.Equal("SEAL-UPDATED", sealUpdate.SealNumber);
+    }
+
 }
