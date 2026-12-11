@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using UI.SmartCFS.Domain.Entities.Identity;
 using UI.SmartCFS.Infrastructure.Persistence;
 
@@ -6,7 +7,7 @@ namespace UI.SmartCFS.Infrastructure.Persistence;
 
 public static class IdentityDataSeeder
 {
-    public static async Task SeedAsync(AppDbContext context)
+    public static async Task SeedAsync(AppDbContext context, IConfiguration configuration)
     {
         var now = DateTime.UtcNow;
 
@@ -87,5 +88,52 @@ public static class IdentityDataSeeder
         }
 
         await context.SaveChangesAsync();
+
+        // Optional first administrator bootstrap. Secrets must be supplied via User Secrets or environment variables.
+        var adminUsername = configuration["BootstrapAdmin:Username"]?.Trim();
+        var adminEmail = configuration["BootstrapAdmin:Email"]?.Trim().ToLowerInvariant();
+        var adminFullName = configuration["BootstrapAdmin:FullName"]?.Trim();
+        var adminPassword = configuration["BootstrapAdmin:Password"];
+
+        if (!string.IsNullOrWhiteSpace(adminUsername) &&
+            !string.IsNullOrWhiteSpace(adminEmail) &&
+            !string.IsNullOrWhiteSpace(adminFullName) &&
+            !string.IsNullOrWhiteSpace(adminPassword) &&
+            adminPassword.Length >= 12)
+        {
+            var adminRoleForBootstrap = await context.Roles.FirstAsync(x => x.Name == "ADMIN");
+            var existingAdmin = await context.UserRoles
+                .AnyAsync(x => x.RoleId == adminRoleForBootstrap.Id);
+
+            if (!existingAdmin)
+            {
+                var identityConflict = await context.Users.AnyAsync(x =>
+                    x.Username.ToUpper() == adminUsername.ToUpper() ||
+                    x.Email.ToLower() == adminEmail);
+
+                if (identityConflict)
+                    throw new InvalidOperationException("Bootstrap administrator username/email conflicts with an existing account.");
+
+                var adminUser = new User
+                {
+                    Username = adminUsername,
+                    Email = adminEmail,
+                    FullName = adminFullName,
+                    PasswordHash = BCrypt.Net.BCrypt.HashPassword(adminPassword),
+                    IsActive = true,
+                    CreatedAt = now,
+                    UpdatedAt = now
+                };
+
+                context.Users.Add(adminUser);
+                context.UserRoles.Add(new UserRole
+                {
+                    UserId = adminUser.Id,
+                    RoleId = adminRoleForBootstrap.Id,
+                    AssignedAt = now
+                });
+                await context.SaveChangesAsync();
+            }
+        }
     }
 }
