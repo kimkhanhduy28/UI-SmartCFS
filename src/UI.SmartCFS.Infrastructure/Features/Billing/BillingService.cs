@@ -1,3 +1,4 @@
+using System.Data;
 using Microsoft.EntityFrameworkCore;
 using UI.SmartCFS.Application.Features.Billing.DTOs;
 using UI.SmartCFS.Application.Features.Billing.Interfaces;
@@ -63,6 +64,7 @@ public sealed class BillingService : IBillingService
     public async Task<InvoiceDto> CreateInvoiceAsync(CreateInvoiceRequest r,Guid? userId,CancellationToken ct)
     {
         Code(r.InvoiceNumber);
+        await using var tx = await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
         if(r.DueDate<r.InvoiceDate||r.TaxRate<0||r.TaxRate>100||r.ServiceChargeIds is null||r.ServiceChargeIds.Count==0)throw new InvalidOperationException("Ngày hạn, thuế suất hoặc danh sách phí không hợp lệ.");
         if(!await _db.Customers.AnyAsync(x=>x.Id==r.CustomerId,ct))throw new InvalidOperationException("Khách hàng không tồn tại.");
         if(await _db.Invoices.AnyAsync(x=>x.InvoiceNumber==r.InvoiceNumber.Trim(),ct))throw new InvalidOperationException("Số hóa đơn đã tồn tại.");
@@ -71,7 +73,6 @@ public sealed class BillingService : IBillingService
         if(charges.Count!=r.ServiceChargeIds.Count)throw new InvalidOperationException("Có phí không tồn tại, khác khách hàng hoặc đã lập hóa đơn.");
         var subtotal=charges.Sum(x=>x.Subtotal);var tax=charges.Sum(x=>x.TaxAmount);
         var e=new Invoice { InvoiceNumber=r.InvoiceNumber.Trim(),CustomerId=r.CustomerId,InvoiceDate=r.InvoiceDate,DueDate=r.DueDate,Subtotal=subtotal,TaxAmount=tax,TotalAmount=subtotal+tax,Currency=Currency(r.Currency),Status="Issued",Notes=Clean(r.Notes),CreatedBy=userId };
-        await using var tx=await _db.Database.BeginTransactionAsync(ct);
         _db.Invoices.Add(e);
         foreach(var ch in charges){_db.InvoiceDetails.Add(new InvoiceDetail{InvoiceId=e.Id,ServiceChargeId=ch.Id,Description=ch.Description??"Phí dịch vụ",Quantity=ch.Quantity,UnitPrice=ch.UnitPrice,Subtotal=ch.Subtotal,TaxAmount=ch.TaxAmount,TotalAmount=ch.TotalAmount});ch.Status="Invoiced";}
         await _db.SaveChangesAsync(ct);await tx.CommitAsync(ct);
@@ -85,13 +86,13 @@ public sealed class BillingService : IBillingService
     public async Task<PaymentDto> RecordPaymentAsync(Guid invoiceId,RecordPaymentRequest r,Guid? userId,CancellationToken ct)
     {
         Code(r.PaymentCode);
+        await using var tx = await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
         if(r.Amount<=0||string.IsNullOrWhiteSpace(r.PaymentMethod)||string.IsNullOrWhiteSpace(r.TransactionReference))throw new InvalidOperationException("Thông tin thanh toán không hợp lệ.");
         var invoice=await _db.Invoices.FirstOrDefaultAsync(x=>x.Id==invoiceId,ct)??throw new InvalidOperationException("Hóa đơn không tồn tại.");
         if(invoice.Status is "Paid" or "Cancelled")throw new InvalidOperationException("Hóa đơn không nhận thêm thanh toán.");
         if(r.Amount>invoice.TotalAmount-invoice.PaidAmount)throw new InvalidOperationException("Số tiền thanh toán vượt dư nợ.");
         if(await _db.Payments.AnyAsync(x=>x.PaymentCode==r.PaymentCode.Trim()||x.TransactionReference==r.TransactionReference.Trim(),ct))throw new InvalidOperationException("Mã thanh toán hoặc mã giao dịch đã tồn tại.");
         var e=new Payment{PaymentCode=r.PaymentCode.Trim(),InvoiceId=invoiceId,Amount=r.Amount,PaymentMethod=r.PaymentMethod.Trim(),TransactionReference=r.TransactionReference.Trim(),Currency=Currency(r.Currency),Status="Completed",PaymentDate=r.PaymentDate,ReceivedBy=userId,Notes=Clean(r.Notes)};
-        await using var tx=await _db.Database.BeginTransactionAsync(ct);
         _db.Payments.Add(e);invoice.PaidAmount+=r.Amount;invoice.Status=invoice.PaidAmount>=invoice.TotalAmount?"Paid":"PartiallyPaid";invoice.UpdatedAt=DateTime.UtcNow;
         await _db.SaveChangesAsync(ct);await tx.CommitAsync(ct);
         return new(e.Id,e.PaymentCode,e.InvoiceId,e.Amount,e.PaymentMethod,e.TransactionReference,e.Currency,e.Status,e.PaymentDate,e.ReceivedBy,e.Notes);
