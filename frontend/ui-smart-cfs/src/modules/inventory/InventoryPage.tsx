@@ -27,6 +27,11 @@ export default function InventoryPage({ client }: { client: AxiosInstance }) {
   const [movementOpen, setMovementOpen] = useState(false)
   const [countOpen, setCountOpen] = useState(false)
   const [query, setQuery] = useState('')
+  const [movementTypeFilter, setMovementTypeFilter] = useState<string>()
+  const [movementLocationFilter, setMovementLocationFilter] = useState<string>()
+  const [movementReferenceFilter, setMovementReferenceFilter] = useState('')
+  const [movementFrom, setMovementFrom] = useState<dayjs.Dayjs | null>(null)
+  const [movementTo, setMovementTo] = useState<dayjs.Dayjs | null>(null)
   const [movementForm] = Form.useForm<MovementValues>()
   const [countForm] = Form.useForm<CountValues>()
   const movementType = Form.useWatch('movementType', movementForm)
@@ -78,6 +83,37 @@ export default function InventoryPage({ client }: { client: AxiosInstance }) {
       .filter(x => x.isActive !== false && (!selectedWarehouse || x.warehouseCode === selectedWarehouse.warehouseCode))
       .map(x => ({ label: [x.warehouseCode, x.zoneCode, x.locationCode].filter(Boolean).join(' / ') || String(x.id), value: String(x.id) }))
   }, [countWarehouseId, locations, warehouses])
+
+  const searchMovements = async () => {
+    try {
+      const response = await client.get('/inventory/movements', {
+        params: {
+          movementType: movementTypeFilter || undefined,
+          locationId: movementLocationFilter || undefined,
+          referenceCode: movementReferenceFilter.trim() || undefined,
+          from: movementFrom?.toISOString(),
+          to: movementTo?.toISOString(),
+        },
+      })
+      setMovements(Array.isArray(response.data) ? response.data : [])
+    } catch (error) {
+      message.error(errorMessage(error, 'Không thể lọc lịch sử giao dịch'))
+    }
+  }
+
+  const resetMovementFilters = async () => {
+    setMovementTypeFilter(undefined)
+    setMovementLocationFilter(undefined)
+    setMovementReferenceFilter('')
+    setMovementFrom(null)
+    setMovementTo(null)
+    try {
+      const response = await client.get('/inventory/movements')
+      setMovements(Array.isArray(response.data) ? response.data : [])
+    } catch (error) {
+      message.error(errorMessage(error, 'Không thể tải lịch sử giao dịch'))
+    }
+  }
 
   const submitMovement = async () => {
     try {
@@ -197,6 +233,24 @@ export default function InventoryPage({ client }: { client: AxiosInstance }) {
       { key: 'reports', label: 'Báo cáo sức chứa' },
     ]} />
     {tab === 'balances' && <Input allowClear prefix={<SearchOutlined />} placeholder="Tìm theo mã hàng, tên hàng, vị trí..." value={query} onChange={e => setQuery(e.target.value)} style={{ maxWidth: 420, marginBottom: 12 }} />}
+    {tab === 'movements' && <Space wrap style={{ marginBottom: 12 }}>
+      <Select allowClear placeholder="Loại giao dịch" style={{ width: 160 }} value={movementTypeFilter}
+        onChange={setMovementTypeFilter} options={[
+          { label: 'Nhập kho', value: 'IN' }, { label: 'Xuất kho', value: 'OUT' },
+          { label: 'Điều chuyển', value: 'TRANSFER' }, { label: 'Điều chỉnh', value: 'ADJUSTMENT' },
+        ]} />
+      <Select allowClear showSearch optionFilterProp="label" placeholder="Vị trí liên quan"
+        style={{ width: 220 }} value={movementLocationFilter} onChange={setMovementLocationFilter}
+        options={locationOptions} />
+      <DatePicker showTime placeholder="Từ ngày" value={movementFrom}
+        onChange={setMovementFrom} format="DD/MM/YYYY HH:mm" />
+      <DatePicker showTime placeholder="Đến ngày" value={movementTo}
+        onChange={setMovementTo} format="DD/MM/YYYY HH:mm" />
+      <Input allowClear placeholder="Mã tham chiếu" value={movementReferenceFilter}
+        onChange={e => setMovementReferenceFilter(e.target.value)} style={{ width: 180 }} />
+      <Button type="primary" icon={<SearchOutlined />} onClick={() => void searchMovements()}>Lọc giao dịch</Button>
+      <Button onClick={() => void resetMovementFilters()}>Xóa lọc</Button>
+    </Space>}
     {tab === 'reports' && summary && <div>
       <Row gutter={[12, 12]} style={{ marginBottom: 16 }}>
         <Col xs={24} sm={8}><Card size="small"><Typography.Text type="secondary">Số vị trí</Typography.Text><Typography.Title level={3} style={{ margin: 0 }}>{String(summary.locationCount ?? 0)}</Typography.Title></Card></Col>
