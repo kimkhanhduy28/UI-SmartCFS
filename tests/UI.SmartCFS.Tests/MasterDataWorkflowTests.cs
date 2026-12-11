@@ -101,4 +101,35 @@ public sealed class MasterDataWorkflowTests
         Assert.Equal(firstZone.Id, (await db.WarehouseLocations.SingleAsync(x => x.Id == location.Id)).ZoneId);
         Assert.Equal(4m, (await db.InventoryBalances.SingleAsync(x => x.Id == balance.Id)).QuantityOnHand);
     }
+
+    [Fact]
+    public async Task CannotDeleteCustomerReferencedByInboundShipment()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<AppDbContext>().UseSqlite(connection).Options;
+        await using var db = new AppDbContext(options);
+        await db.Database.EnsureCreatedAsync();
+
+        var customer = new Customer
+        {
+            CustomerCode = "CUS-SHIP-001",
+            CompanyName = "Shipment customer"
+        };
+        db.Customers.Add(customer);
+        db.Shipments.Add(new Shipment
+        {
+            ShipmentCode = "SHIP-CUS-001",
+            CustomerId = customer.Id,
+            CargoType = "LCL"
+        });
+        await db.SaveChangesAsync();
+
+        var service = new MasterDataService(db);
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.DeleteCustomerAsync(customer.Id, CancellationToken.None));
+
+        Assert.True(await db.Customers.AnyAsync(x => x.Id == customer.Id));
+    }
+
 }
