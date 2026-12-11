@@ -68,6 +68,31 @@ public sealed class BillingWorkflowTests
     }
 
     [Fact]
+    public async Task DuplicateTransactionReferenceIsRejectedWithoutChangingInvoice()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<AppDbContext>().UseSqlite(connection).Options;
+        await using var db = new AppDbContext(options);
+        await db.Database.EnsureCreatedAsync();
+
+        var (customer, invoice) = CreateInvoice();
+        db.AddRange(customer, invoice);
+        await db.SaveChangesAsync();
+
+        var billing = new BillingService(db);
+        await billing.RecordPaymentAsync(invoice.Id,
+            Payment("PAY-FIRST", 25m, "TX-DUPLICATE"), null, CancellationToken.None);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => billing.RecordPaymentAsync(
+            invoice.Id, Payment("PAY-SECOND", 25m, "TX-DUPLICATE"), null, CancellationToken.None));
+
+        var unchanged = await db.Invoices.SingleAsync(x => x.Id == invoice.Id);
+        Assert.Equal(25m, unchanged.PaidAmount);
+        Assert.Equal(1, await db.Payments.CountAsync());
+    }
+
+    [Fact]
     public async Task CancelledInvoiceRejectsPaymentWithoutCreatingPayment()
     {
         await using var connection = new SqliteConnection("Data Source=:memory:");

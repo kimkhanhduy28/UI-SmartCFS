@@ -382,6 +382,9 @@ namespace UI.SmartCFS.Infrastructure.Persistence.Migrations
                     b.HasIndex("PaymentCode")
                         .IsUnique();
 
+                    b.HasIndex("TransactionReference")
+                        .IsUnique();
+
                     b.ToTable("Payments");
                 });
 

@@ -626,6 +626,10 @@ public class AppDbContext : DbContext
             .HasIndex(x => x.PaymentCode)
             .IsUnique();
 
+        modelBuilder.Entity<Payment>()
+            .HasIndex(x => x.TransactionReference)
+            .IsUnique();
+
         // Documents - Unique indexes
         modelBuilder.Entity<CargoDocument>()
             .HasIndex(x => x.DocumentCode)
