@@ -43,6 +43,7 @@ class OcrResponse(BaseModel):
     pageCount: int = Field(ge=1, le=15)
     extractedFields: ExtractedFields
     fullText: str = Field(max_length=50000)
+    fullTextTruncated: bool = False
     reviewRequired: Literal[True]
     engine: Literal["PaddleOCR"]
     extractionProvider: Literal["rules", "openai"] = "rules"
