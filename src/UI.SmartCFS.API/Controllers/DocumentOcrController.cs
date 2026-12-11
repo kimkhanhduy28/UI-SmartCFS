@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -98,9 +99,88 @@ public sealed class DocumentOcrController : ControllerBase
             request.RequestedAt, request.CompletedAt, request.ErrorMessage,
             result = results.Where(x => x.AIRequestId == request.Id)
                 .OrderByDescending(x => x.GeneratedAt)
-                .Select(x => new { x.Id, x.ResultType, x.OutputData, x.ConfidenceScore, x.Explanation, x.GeneratedAt })
+                .Select(x => new { x.Id, x.ResultType, x.OutputData, x.ConfidenceScore, x.Explanation, x.GeneratedAt, x.Status })
                 .FirstOrDefault()
         }));
+    }
+
+    [HttpPut("{id:guid}/ocr-history/{requestId:guid}/review")]
+    public async Task<IActionResult> ReviewOcrResult(Guid id, Guid requestId, ReviewOcrResultRequest input, CancellationToken ct)
+    {
+        if (input.Fields is null || input.Fields.Count == 0)
+            return BadRequest(new { message = "Không có trường dữ liệu nào được gửi để xác nhận." });
+        if (input.Fields.Count > 50 || input.Fields.Any(x => string.IsNullOrWhiteSpace(x.Key) || x.Key.Length > 100 || (x.Value?.Length ?? 0) > 1000))
+            return BadRequest(new { message = "Dữ liệu rà soát không hợp lệ hoặc vượt giới hạn." });
+
+        var document = await _documents.GetDocumentAsync(id, ct);
+        if (document is null) return NotFound(new { message = "Không tìm thấy hồ sơ chứng từ." });
+
+        var request = await _db.AIRequests.FirstOrDefaultAsync(x =>
+            x.Id == requestId && x.TaskType == "DocumentOCR", ct);
+        if (request is null || string.IsNullOrWhiteSpace(request.InputData))
+            return NotFound(new { message = "Không tìm thấy lần chạy OCR." });
+
+        try
+        {
+            using var inputData = JsonDocument.Parse(request.InputData);
+            if (!inputData.RootElement.TryGetProperty("documentId", out var documentIdElement) ||
+                documentIdElement.ValueKind != JsonValueKind.String ||
+                !Guid.TryParse(documentIdElement.GetString(), out var linkedDocumentId) ||
+                linkedDocumentId != id)
+                return NotFound(new { message = "Lần chạy OCR không thuộc hồ sơ chứng từ này." });
+        }
+        catch (JsonException)
+        {
+            return Conflict(new { message = "Dữ liệu liên kết OCR bị lỗi, không thể xác nhận." });
+        }
+
+        var result = await _db.AIResults
+            .Where(x => x.AIRequestId == request.Id && x.ResultType == "DocumentOCR")
+            .OrderByDescending(x => x.GeneratedAt)
+            .FirstOrDefaultAsync(ct);
+        if (result is null || string.IsNullOrWhiteSpace(result.OutputData))
+            return Conflict(new { message = "Lần chạy OCR chưa có kết quả để rà soát." });
+
+        JsonObject output;
+        try
+        {
+            output = JsonNode.Parse(result.OutputData) as JsonObject
+                ?? throw new JsonException("OCR output must be a JSON object.");
+        }
+        catch (JsonException)
+        {
+            return Conflict(new { message = "Kết quả OCR không đúng định dạng JSON." });
+        }
+
+        var extracted = output["extractedFields"] as JsonObject;
+        if (extracted is null)
+            return Conflict(new { message = "Kết quả OCR không có nhóm trường trích xuất." });
+
+        foreach (var field in input.Fields)
+        {
+            if (!extracted.ContainsKey(field.Key))
+                return BadRequest(new { message = $"Trường '{field.Key}' không tồn tại trong kết quả OCR." });
+            extracted[field.Key] = field.Value;
+        }
+
+        output["review"] = new JsonObject
+        {
+            ["status"] = "Reviewed",
+            ["reviewedAt"] = DateTime.UtcNow.ToString("O"),
+            ["reviewedBy"] = CurrentUserId?.ToString()
+        };
+        result.OutputData = output.ToJsonString();
+        result.Status = "Reviewed";
+        result.Explanation = "Các trường trích xuất đã được nhân viên rà soát và hiệu chỉnh.";
+        await _db.SaveChangesAsync(ct);
+
+        return Ok(new
+        {
+            requestId = request.Id,
+            status = result.Status,
+            reviewedAt = output["review"]?["reviewedAt"]?.GetValue<string>(),
+            extractedFields = extracted
+        });
     }
 
     private async Task<IActionResult> SendToOcrAsync(MultipartFormDataContent content,
@@ -172,3 +252,5 @@ public sealed class DocumentOcrController : ControllerBase
         }
     }
 }
+
+public sealed record ReviewOcrResultRequest(Dictionary<string, string?> Fields);
