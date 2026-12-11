@@ -4,6 +4,7 @@ using UI.SmartCFS.Application.Features.Outbound.DTOs;
 using UI.SmartCFS.Domain.Entities.Inbound;
 using UI.SmartCFS.Domain.Entities.Inventory;
 using UI.SmartCFS.Domain.Entities.MasterData;
+using UI.SmartCFS.Domain.Entities.Outbound;
 using UI.SmartCFS.Infrastructure.Features.Outbound;
 using UI.SmartCFS.Infrastructure.Persistence;
 using Xunit;
@@ -144,6 +145,33 @@ public sealed class OutboundWorkflowTests
         Assert.Equal(5m, currentBalance.QuantityReserved);
         Assert.Equal(10m, currentBalance.QuantityOnHand);
         Assert.Single(await db.PickingTasks.ToListAsync());
+    }
+
+    [Fact]
+    public async Task HandoverCannotBeCreatedBeforeOrderIsReleased()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<AppDbContext>().UseSqlite(connection).Options;
+        await using var db = new AppDbContext(options);
+        await db.Database.EnsureCreatedAsync();
+
+        var customer = new Customer { CustomerCode = "CUS-HO", CompanyName = "Handover customer" };
+        var order = new OutboundOrder
+        {
+            OrderCode = "OUT-HO-001", CustomerId = customer.Id, Status = "ReadyForRelease"
+        };
+        db.AddRange(customer, order);
+        await db.SaveChangesAsync();
+
+        var service = new OutboundService(db);
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.CreateHandoverAsync(
+                new CreateCargoHandoverRequest("HO-001", order.Id, "Receiver", null,
+                    "51A-12345", "Driver", null, null),
+                null, CancellationToken.None));
+
+        Assert.Empty(await db.CargoHandovers.ToListAsync());
     }
 
 }
