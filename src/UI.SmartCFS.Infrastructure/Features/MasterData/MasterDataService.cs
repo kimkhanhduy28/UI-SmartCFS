@@ -180,6 +180,29 @@ public sealed class MasterDataService : IMasterDataService
         var code = r.LocationCode.Trim();
         if (await _db.WarehouseLocations.AnyAsync(x => x.Id != id && x.ZoneId == r.ZoneId && x.LocationCode == code, ct))
             throw new InvalidOperationException("Mã vị trí đã tồn tại trong khu vực.");
+        var balances = await (from balance in _db.InventoryBalances.AsNoTracking()
+                              join cargo in _db.Cargoes.AsNoTracking() on balance.CargoId equals cargo.Id
+                              where balance.LocationId == id
+                              select new
+                              {
+                                  balance.QuantityOnHand,
+                                  Weight = cargo.Quantity > 0 ? (cargo.GrossWeight ?? 0m) / cargo.Quantity * balance.QuantityOnHand : 0m,
+                                  Volume = cargo.Quantity > 0 ? (cargo.Volume ?? 0m) / cargo.Quantity * balance.QuantityOnHand : 0m
+                              }).ToListAsync(ct);
+        var occupiedWeight = balances.Sum(x => x.Weight);
+        var occupiedVolume = balances.Sum(x => x.Volume);
+        if (r.MaxWeight.HasValue && occupiedWeight > r.MaxWeight.Value)
+            throw new InvalidOperationException("Không thể giảm tải trọng tối đa thấp hơn trọng lượng hàng đang lưu.");
+        if (r.MaxVolume.HasValue && occupiedVolume > r.MaxVolume.Value)
+            throw new InvalidOperationException("Không thể giảm thể tích tối đa thấp hơn thể tích hàng đang lưu.");
+        var hasOperationalHistory = await _db.InventoryMovements.AnyAsync(x => x.FromLocationId == id || x.ToLocationId == id, ct)
+            || await _db.InventoryCounts.AnyAsync(x => x.LocationId == id || _db.InventoryCountDetails.Any(d => d.InventoryCountId == x.Id && d.LocationId == id), ct)
+            || await _db.PickingTasks.AnyAsync(x => x.LocationId == id, ct);
+        if (hasOperationalHistory && e.ZoneId != r.ZoneId)
+            throw new InvalidOperationException("Không thể chuyển vị trí sang khu vực khác sau khi đã phát sinh nghiệp vụ; hãy tạo vị trí mới.");
+        if (!r.IsActive && (balances.Any(x => x.QuantityOnHand > 0) ||
+            await _db.PickingTasks.AnyAsync(x => x.LocationId == id && x.Status != "Completed", ct)))
+            throw new InvalidOperationException("Không thể ngừng vị trí đang chứa hàng hoặc còn nhiệm vụ lấy hàng.");
         e.ZoneId = r.ZoneId; e.LocationCode = code; e.Description = Clean(r.Description);
         e.MaxWeight = r.MaxWeight; e.MaxVolume = r.MaxVolume; e.IsActive = r.IsActive;
         await _db.SaveChangesAsync(ct); return await GetLocationDtoAsync(id, ct);
