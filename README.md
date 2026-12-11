@@ -84,7 +84,7 @@ npm run dev
 
 Mặc định frontend gọi API tại `http://localhost:5298/api`. Có thể ghi đè bằng biến môi trường `VITE_API_URL`.
 
-## Tích hợp AI local bằng Ollama
+## Lưu trữ chứng từ\n\nMặc định tệp được lưu tại `App_Data/documents` dưới thư mục chạy API, không được phục vụ trực tiếp như static files. Có thể đổi vị trí bằng cấu hình `Documents:StorageRoot` trong User Secrets/environment variables. Thư mục này đã được thêm vào `.gitignore`; cần cấu hình backup và quyền ghi thư mục khi triển khai. API upload: `POST /api/documents/{id}/file` (multipart field `file`); tải xuống: `GET /api/documents/{id}/file`. Mỗi lần upload tạo một phiên bản chứng từ và đưa trạng thái xác minh về Pending.\n\n## Tích hợp AI local bằng Ollama
 
 1. Cài Ollama trên máy chạy mô hình và tải model phù hợp với tài nguyên phần cứng, ví dụ `ollama pull qwen2.5:3b`.
 2. Khởi động Ollama, mặc định API lắng nghe tại `http://localhost:11434`.
@@ -104,6 +104,6 @@ Nếu backend và Ollama chạy trên hai máy/containers khác nhau, thay `loca
 - Các API nghiệp vụ yêu cầu JWT.
 - API quản trị Identity và Audit giới hạn ADMIN.
 - AI hỗ trợ chạy suy luận qua Ollama API tương thích local; cấu hình endpoint bằng User Secrets/environment variables. Kết quả được lưu vào AIResult và phải được nhân viên rà soát trước khi áp dụng.
-- Document API hiện quản lý metadata, xác minh và version metadata; chưa tích hợp object storage/file upload.
+- Documents hỗ trợ upload/download tệp tối đa 20 MB với các định dạng PDF, ảnh, Office và CSV; tệp lưu ngoài web root trong local storage, metadata và lịch sử phiên bản lưu trong MySQL. Có thể cấu hình `Documents:StorageRoot`; cần dùng shared/object storage khi triển khai nhiều API instances.
 - Báo cáo tải trọng/thể tích hiện ước tính theo tỷ lệ số lượng hàng, không phải dữ liệu cảm biến thực tế.
 - Cần chạy build, integration tests, security review và kiểm thử nghiệp vụ với dữ liệu mẫu trước khi triển khai production.
