@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using MySql.Data.MySqlClient;
 using UI.SmartCFS.Infrastructure.Persistence;
 using Xunit;
 
@@ -47,7 +48,7 @@ public sealed class MySqlMigrationTests
             INSERT INTO InventoryCounts (Id, CountCode, WarehouseId, CountDate, Status, CreatedAt)
             VALUES (@id, 'MYSQL-COUNT-DUP', @warehouseId, UTC_TIMESTAMP(6), 'Pending', UTC_TIMESTAMP(6))
             """, ("@id", Guid.NewGuid().ToString()), ("@warehouseId", warehouseId.ToString()));
-        await Assert.ThrowsAsync<System.Data.Common.DbException>(() => ExecuteAsync(db, """
+        await Assert.ThrowsAsync<MySqlException>(() => ExecuteAsync(db, """
             INSERT INTO InventoryCounts (Id, CountCode, WarehouseId, CountDate, Status, CreatedAt)
             VALUES (@id, 'MYSQL-COUNT-DUP', @warehouseId, UTC_TIMESTAMP(6), 'Pending', UTC_TIMESTAMP(6))
             """, ("@id", Guid.NewGuid().ToString()), ("@warehouseId", warehouseId.ToString())));
