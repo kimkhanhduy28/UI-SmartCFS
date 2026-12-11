@@ -187,3 +187,19 @@ User phản ánh nhiều giờ bị tiêu tốn vì mỗi lần bị ngắt quã
 2. Sau khi test pass, chuyển sang hợp đồng OCR Python → DocumentOcrController/AIRequest/AIResult → DocumentOcrPanel. Ưu tiên kiểm tra response HTTP lỗi, provider/model/warnings, history requestId và review linkage.
 3. Tiếp theo mới xử lý chunk/page-aware extraction; tránh thay đổi nhiều tầng cùng lúc.
 4. Giữ các bằng chứng CI #552 cho `d067908`; không xóa hoặc thay thế bằng kết quả mới không cùng SHA.
+
+
+## Chu kỳ 03 – cập nhật tiếp sau khi thêm cảnh báo truncation (12/12/2026)
+
+- Source HEAD mới nhất: `075db1ab4e36160762446694e1d354c6ef11dab1`.
+- Đã thêm 3 endpoint tests ở `151f5ab`: PDF >15 trang, TIFF >15 frame, OCR text rỗng.
+- Đã sửa contract để không âm thầm cắt OCR text:
+  - API trả `fullTextTruncated`.
+  - Khi vượt 50.000 ký tự, response có warning rõ rằng nội dung gửi AI/hiển thị bị giới hạn và cần xem các trang cuối.
+  - UI hiển thị nhãn "Đã cắt ở 50.000 ký tự".
+  - Thêm test cho văn bản OCR dài để xác nhận fullText giới hạn 50.000 ký tự + warning.
+- Commits theo thứ tự: `151f5ab`, `f5ee7f6`, `1b8a347`, `b10056b`, `075db1a`.
+- CI #552 / `48899096568` pass toàn bộ trên `d067908` (Python 22 tests, React, .NET/MySQL); đây là bằng chứng cho SHA đó, KHÔNG bao gồm các commit mới.
+- Chưa có CI run/status mới trên `075db1a`. Không tự lặp lại CI #552 và không coi thay đổi mới đã pass. Do có thay đổi contract Python + UI, cần một CI run mới để nghiệm thu.
+- Việc kế tiếp: trigger/xác nhận CI trên HEAD mới; sau đó kiểm tra luồng OCR history/review/reconciliation và tạo inbound draft. Khi CI pass thì đánh dấu gói OCR endpoint đã đóng, chỉ mở lại khi có bug/sample chứng từ thực tế.
+- Quy tắc tiết kiệm thời gian: không poll các run cũ; không chạy lại nhóm test đã pass nếu source tương ứng không đổi; full CI chỉ khi có cross-module contract change như lần này. Cập nhật cả hai file trước khi dừng.
