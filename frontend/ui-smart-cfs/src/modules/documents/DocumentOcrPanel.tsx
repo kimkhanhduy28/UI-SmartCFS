@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Alert, Button, Card, Descriptions, Input, Space, Tag, Typography, Upload, message, Collapse } from 'antd'
-import { FileSearchOutlined, InboxOutlined, SaveOutlined } from '@ant-design/icons'
+import { FileSearchOutlined, InboxOutlined, SaveOutlined, LinkOutlined } from '@ant-design/icons'
 import type { UploadFile } from 'antd'
 import axios, { type AxiosInstance } from 'axios'
 
@@ -30,6 +30,8 @@ export default function DocumentOcrPanel({ client, selectedDocumentId }: { clien
   const [history, setHistory] = useState<OcrHistoryItem[]>([])
   const [reviewFields, setReviewFields] = useState<Record<string, string>>({})
   const [reviewRequestId, setReviewRequestId] = useState<string | null>(null)
+  const [reconciliation, setReconciliation] = useState<Record<string, unknown> | null>(null)
+  const [reconciling, setReconciling] = useState(false)
   const [loading, setLoading] = useState(false)
   const [savingReview, setSavingReview] = useState(false)
   const [historyLoading, setHistoryLoading] = useState(false)
@@ -56,6 +58,7 @@ export default function DocumentOcrPanel({ client, selectedDocumentId }: { clien
     setLoading(true)
     setResult(null)
     setReviewRequestId(null)
+    setReconciliation(null)
     try {
       const response = selectedDocumentId && !file
         ? await client.post<OcrResult>('/documents/' + selectedDocumentId + '/ocr', undefined, { timeout: 180000 })
@@ -81,11 +84,23 @@ export default function DocumentOcrPanel({ client, selectedDocumentId }: { clien
       await client.put('/documents/' + selectedDocumentId + '/ocr-history/' + reviewRequestId + '/review', { fields: reviewFields })
       message.success('Đã lưu dữ liệu OCR đã được nhân viên rà soát.')
       await loadHistory()
-      setReviewRequestId(null)
     } catch (error) {
       const detail = axios.isAxiosError(error) ? String((error.response?.data as { message?: string } | undefined)?.message ?? 'Không thể lưu kết quả rà soát') : 'Không thể lưu kết quả rà soát'
       message.error(detail)
     } finally { setSavingReview(false) }
+  }
+
+  const reconcile = async () => {
+    if (!selectedDocumentId || !reviewRequestId) return
+    setReconciling(true)
+    try {
+      const response = await client.get<Record<string, unknown>>('/documents/' + selectedDocumentId + '/ocr-history/' + reviewRequestId + '/reconciliation')
+      setReconciliation(response.data)
+      message.success('Đã đối chiếu thông tin OCR với dữ liệu hiện có trong kho.')
+    } catch (error) {
+      const detail = axios.isAxiosError(error) ? String((error.response?.data as { message?: string } | undefined)?.message ?? 'Không thể đối chiếu dữ liệu') : 'Không thể đối chiếu dữ liệu'
+      message.error(detail)
+    } finally { setReconciling(false) }
   }
 
   const display = (value: string | string[] | null) => Array.isArray(value) ? value.join(', ') : value || 'Không nhận diện được'
@@ -123,6 +138,24 @@ export default function DocumentOcrPanel({ client, selectedDocumentId }: { clien
         </Button>
         <Typography.Text type="secondary">Chỉ lưu dữ liệu đã rà soát, chưa tạo phiếu nhập hoặc cộng tồn kho.</Typography.Text>
       </Space>}
+      {selectedDocumentId && <Space style={{ marginTop: 12 }}>
+        <Button icon={<LinkOutlined />} onClick={() => void reconcile()} loading={reconciling} disabled={!reviewRequestId}>
+          Đối chiếu với dữ liệu kho
+        </Button>
+        <Typography.Text type="secondary">Chỉ tìm hồ sơ trùng khớp, chưa tạo phiếu nhập hoặc cập nhật tồn.</Typography.Text>
+      </Space>}
+      {reconciliation && <Card size="small" title="Kết quả đối chiếu" style={{ marginTop: 12 }}>
+        <Descriptions size="small" column={1}>
+          <Descriptions.Item label="Số vận đơn OCR">{String(reconciliation.extractedBillOfLadingNumber ?? 'Không nhận diện được')}</Descriptions.Item>
+          <Descriptions.Item label="Số container OCR">{Array.isArray(reconciliation.extractedContainerNumbers) ? reconciliation.extractedContainerNumbers.join(', ') : 'Không nhận diện được'}</Descriptions.Item>
+          <Descriptions.Item label="Lô hàng liên kết">{(reconciliation.linkedShipment as { shipmentCode?: string } | null)?.shipmentCode ?? 'Chưa liên kết'}</Descriptions.Item>
+          <Descriptions.Item label="Vận đơn trùng khớp">{Array.isArray(reconciliation.billOfLadingMatches) ? reconciliation.billOfLadingMatches.length : 0}</Descriptions.Item>
+          <Descriptions.Item label="Container tìm thấy">{Array.isArray(reconciliation.containerMatches) ? reconciliation.containerMatches.length : 0}</Descriptions.Item>
+        </Descriptions>
+        {Array.isArray(reconciliation.warnings) && reconciliation.warnings.length > 0
+          ? <Alert type="warning" showIcon message="Cần kiểm tra đối chiếu" description={(reconciliation.warnings as string[]).join(' ')} />
+          : <Alert type="success" showIcon message="Không phát hiện cảnh báo đối chiếu tự động." />}
+      </Card>}
       <Typography.Title level={5} style={{ marginTop: 16 }}>Văn bản OCR thô</Typography.Title>
       <pre style={{ whiteSpace: 'pre-wrap', maxHeight: 280, overflow: 'auto', background: '#f5f5f5', padding: 12, borderRadius: 8 }}>{result.fullText}</pre>
     </>}
