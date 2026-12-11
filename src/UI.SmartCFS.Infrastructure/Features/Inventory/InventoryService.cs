@@ -21,7 +21,7 @@ public sealed class InventoryService : IInventoryService
                 _db.Cargoes.Where(c => c.Id == x.CargoId).Select(c => c.CargoCode).FirstOrDefault() ?? "",
                 _db.Cargoes.Where(c => c.Id == x.CargoId).Select(c => c.CargoName).FirstOrDefault() ?? "",
                 x.LocationId, _db.WarehouseLocations.Where(l => l.Id == x.LocationId).Select(l => l.LocationCode).FirstOrDefault() ?? "",
-                x.QuantityOnHand, x.QuantityReserved, x.QuantityAvailable, x.Status, x.LastUpdatedAt)).ToListAsync(ct);
+                x.QuantityOnHand, x.QuantityReserved, x.QuantityOnHand - x.QuantityReserved, x.Status, x.LastUpdatedAt)).ToListAsync(ct);
     }
 
     public async Task<IReadOnlyList<InventoryMovementDto>> GetMovementsAsync(Guid? cargoId, DateTime? from, DateTime? to, CancellationToken ct)
