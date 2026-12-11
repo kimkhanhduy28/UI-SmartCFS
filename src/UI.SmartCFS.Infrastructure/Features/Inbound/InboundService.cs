@@ -213,6 +213,9 @@ public sealed class InboundService : IInboundService
         if (e is null) return null;
         if (e.Status == "Stored")
             throw new InvalidOperationException("Phiếu nhập đã hoàn tất đưa hàng vào kho, không thể chỉnh sửa.");
+        if ((e.ShipmentId != r.ShipmentId || e.ContainerId != r.ContainerId) &&
+            await _db.CargoInspections.AnyAsync(x => x.InboundReceiptId == id, ct))
+            throw new InvalidOperationException("Không thể đổi lô hàng hoặc container sau khi đã kiểm đếm thực tế; hãy tạo phiếu nhập mới để bảo toàn lịch sử kiểm tra.");
         if (!string.Equals(r.Status, e.Status, StringComparison.Ordinal))
             throw new InvalidOperationException("Không được tự thay đổi trạng thái phiếu nhập. Chỉ nghiệp vụ đưa hàng vào kho mới được chuyển trạng thái sang Stored.");
         if (!await _db.Shipments.AnyAsync(x => x.Id == r.ShipmentId, ct) ||

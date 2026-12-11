@@ -168,6 +168,51 @@ public sealed class InboundWorkflowTests
 
 
     [Fact]
+    public async Task InboundReceiptCannotChangeShipmentOrContainerAfterInspectionExists()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<AppDbContext>().UseSqlite(connection).Options;
+        await using var db = new AppDbContext(options);
+        await db.Database.EnsureCreatedAsync();
+
+        var customer = new Customer { CustomerCode = "CUS-RCV-LOCK", CompanyName = "Receipt lock customer" };
+        var shipment = new Shipment { ShipmentCode = "SHIP-RCV-LOCK", CustomerId = customer.Id, CargoType = "LCL" };
+        var otherShipment = new Shipment { ShipmentCode = "SHIP-RCV-OTHER", CustomerId = customer.Id, CargoType = "LCL" };
+        var container = new Container { ContainerNumber = "CONT-RCV-LOCK", ContainerType = "20GP" };
+        var otherContainer = new Container { ContainerNumber = "CONT-RCV-OTHER", ContainerType = "40HC" };
+        var receipt = new InboundReceipt
+        {
+            ReceiptCode = "RCV-LOCK-001", ShipmentId = shipment.Id, ContainerId = container.Id,
+            Status = "Pending"
+        };
+        var cargo = new Cargo
+        {
+            CargoCode = "CARGO-RCV-LOCK", ShipmentId = shipment.Id, CargoName = "Inspected cargo",
+            Quantity = 5, Unit = "PCS"
+        };
+        var inspection = new CargoInspection
+        {
+            InspectionCode = "INSP-RCV-LOCK", CargoId = cargo.Id, InboundReceiptId = receipt.Id,
+            ExpectedQuantity = 5, ActualQuantity = 4, Status = "Completed", InspectedAt = DateTime.UtcNow
+        };
+        db.AddRange(customer, shipment, otherShipment, container, otherContainer, receipt, cargo, inspection);
+        await db.SaveChangesAsync();
+
+        var service = new InboundService(db);
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.UpdateReceiptAsync(receipt.Id,
+                new UpdateInboundReceiptRequest(receipt.ReceiptCode, otherShipment.Id, otherContainer.Id,
+                    receipt.ReceivedAt, receipt.Status, receipt.Notes), CancellationToken.None));
+
+        var unchanged = await db.InboundReceipts.SingleAsync(x => x.Id == receipt.Id);
+        Assert.Equal(shipment.Id, unchanged.ShipmentId);
+        Assert.Equal(container.Id, unchanged.ContainerId);
+        Assert.Equal(1, await db.CargoInspections.CountAsync(x => x.InboundReceiptId == receipt.Id));
+    }
+
+
+    [Fact]
     public async Task CargoWithHoldCannotBeDeletedMovedOrHaveQuantityChanged()
     {
         await using var connection = new SqliteConnection("Data Source=:memory:");
