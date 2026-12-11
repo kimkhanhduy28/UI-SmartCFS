@@ -1,5 +1,7 @@
+import os
 import sys
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -136,7 +138,8 @@ MEASUREMENT: 12.5 CBM
              "netWeight": None, "volume": None},
         )
         self.assertEqual("Unknown", extraction.documentType)
-        self.assertFalse(openai_is_configured() and not isinstance(extraction, AIExtraction))
+        with patch.dict(os.environ, {"OPENAI_API_KEY": ""}):
+            self.assertFalse(openai_is_configured())
 
     def test_ai_schema_rejects_out_of_range_confidence(self):
         with self.assertRaises(Exception):
