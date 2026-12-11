@@ -10,7 +10,7 @@
 - PR #3 vẫn **Open + Draft**, chưa merge. Không merge hoặc đổi trạng thái Draft nếu chưa có yêu cầu rõ ràng.
 - Base branch: `main`
 - Source code mới nhất cần CI xác nhận: `8807e9d06079bf4bdf03dc447aba6d64481e07a9`; các commit tài liệu sau đó: `6e34dbb`, `991c660`, `ac895ae`.
-- PR có 116 commits, 37 changed files tại lần kiểm tra gần nhất.
+- PR có 117 commits, 37 changed files tại lần kiểm tra gần nhất.
 
 ## 2. Công việc vừa hoàn thành
 
