@@ -14,12 +14,29 @@ public sealed class InventoryCountService : IInventoryCountService
 
     public async Task<IReadOnlyList<InventoryCountDto>> GetCountsAsync(string? status,CancellationToken ct)
     {
-        var ids=_db.InventoryCounts.AsNoTracking().AsQueryable();
-        if(!string.IsNullOrWhiteSpace(status))ids=ids.Where(x=>x.Status==status);
-        var keys=await ids.OrderByDescending(x=>x.CountDate).Select(x=>x.Id).ToListAsync(ct);
-        var result=new List<InventoryCountDto>(keys.Count);
-        foreach(var id in keys)result.Add(await DtoAsync(id,ct));
-        return result;
+        var query=_db.InventoryCounts.AsNoTracking().AsQueryable();
+        if(!string.IsNullOrWhiteSpace(status))query=query.Where(x=>x.Status==status);
+        var headers=await query.OrderByDescending(x=>x.CountDate)
+            .Select(x=>new
+            {
+                x.Id,x.CountCode,x.WarehouseId,
+                WarehouseName=_db.Warehouses.Where(w=>w.Id==x.WarehouseId).Select(w=>w.WarehouseName).FirstOrDefault()??"",
+                x.LocationId,x.CountDate,x.Status,x.CreatedBy,x.ApprovedBy,x.Notes
+            }).ToListAsync(ct);
+        if(headers.Count==0)return Array.Empty<InventoryCountDto>();
+        var ids=headers.Select(x=>x.Id).ToArray();
+        var lines=await _db.InventoryCountDetails.AsNoTracking()
+            .Where(x=>ids.Contains(x.InventoryCountId))
+            .Select(x=>new InventoryCountLineDto(x.Id,x.CargoId,
+                _db.Cargoes.Where(c=>c.Id==x.CargoId).Select(c=>c.CargoCode).FirstOrDefault()??"",
+                x.LocationId,_db.WarehouseLocations.Where(l=>l.Id==x.LocationId).Select(l=>l.LocationCode).FirstOrDefault()??"",
+                x.SystemQuantity,x.ActualQuantity,x.ActualQuantity-x.SystemQuantity,x.Notes))
+            .ToListAsync(ct);
+        var grouped=lines.GroupBy(x=>x.Id).ToDictionary(x=>x.Key,x=>x.ToList());
+        return headers.Select(h=>new InventoryCountDto(h.Id,h.CountCode,h.WarehouseId,h.WarehouseName,
+            h.LocationId,h.CountDate,h.Status,h.CreatedBy,h.ApprovedBy,h.Notes,
+            grouped.TryGetValue(h.Id,out var details)?details:Array.Empty<InventoryCountLineDto>()))
+            .ToList();
     }
     public async Task<InventoryCountDto> CreateCountAsync(CreateInventoryCountRequest r,Guid? userId,CancellationToken ct)
     {
