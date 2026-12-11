@@ -80,8 +80,8 @@ public sealed class IdentityManagementService : IIdentityManagementService
         if (currentlyAdmin)
         {
             var keepsAdmin = await _context.Roles.AnyAsync(
-                x => x.Id == distinctRoleIds.FirstOrDefault() && x.Name == "ADMIN", cancellationToken);
-            if (!keepsAdmin && distinctRoleIds.All(id => !_context.Roles.Any(r => r.Id == id && r.Name == "ADMIN")))
+                x => distinctRoleIds.Contains(x.Id) && x.Name == "ADMIN", cancellationToken);
+            if (!keepsAdmin)
             {
                 var activeAdminCount = await _context.UserRoles.CountAsync(
                     x => x.Role.Name == "ADMIN" && x.User.IsActive, cancellationToken);
