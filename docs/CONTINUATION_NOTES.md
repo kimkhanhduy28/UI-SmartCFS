@@ -9,7 +9,7 @@
 - PR: [#3 – feat(document-ai): integrate AI OCR for cargo documents](https://github.com/kimkhanhduy28/UI-SmartCFS/pull/3)
 - PR #3 vẫn **Open + Draft**, chưa merge. Không merge hoặc đổi trạng thái Draft nếu chưa có yêu cầu rõ ràng.
 - Base branch: `main`
-- HEAD ghi nhận lần cập nhật này: `5a6d2b781407bc7dc4aaab9b3556b395955eea57`
+- HEAD ghi nhận lần cập nhật này: `6ecf5cc50ea24ea71dc2348d1860588f37631719` (ghi chú; source fix mới nhất `ecc35d3`).
 - PR có 101 commits, 36 changed files tại lần kiểm tra gần nhất.
 
 ## 2. Công việc vừa hoàn thành
@@ -69,8 +69,9 @@
 ### CI #510 / #512 – OpenAI-ready OCR pipeline
 - CI #510: https://github.com/kimkhanhduy28/UI-SmartCFS/actions/runs/48897634479
 - CI #512: https://github.com/kimkhanhduy28/UI-SmartCFS/actions/runs/48897643725
-- Hai run được tạo khi cập nhật pipeline OCR và job Python. Tại lần ghi chú này, #512 đang chạy; cần poll tất cả ba job React, Python OCR, .NET/MySQL và xác định commit được kiểm tra.
-- Test mới nhất ở HEAD `5a6d2b7` thêm kiểm tra strict JSON Schema; cần bảo đảm CI chạy đúng HEAD sau commit này.
+- CI #512: frontend FAIL do JSX thiếu dấu đóng ở warnings map; Python job SUCCESS (11 test), backend còn đang chạy ở thời điểm kiểm tra. Lỗi JSX đã được sửa ở `ecc35d3`.
+- CI #517: https://github.com/kimkhanhduy28/UI-SmartCFS/actions/runs/48897809226. Frontend SUCCESS; Python OCR SUCCESS với 12/12 tests (bao gồm strict OpenAI JSON schema); backend restore/build/test/MySQL vẫn đang chạy ở lần kiểm tra cuối.
+- CI #518: https://github.com/kimkhanhduy28/UI-SmartCFS/actions/runs/48897814240. Frontend SUCCESS; Python OCR SUCCESS với 12 tests; backend còn đang chạy.
 - Không có API key trong CI; OpenAI call thật chưa chạy. CI chỉ kiểm tra schema/provider code, fallback và frontend/backend.
 
 ## 4. Kiến trúc AI/OCR đã triển khai tiếp
@@ -108,7 +109,7 @@ Chưa xác nhận OpenAI API call thật vì chưa có key trong môi trường 
 
 ## 6. Kế hoạch tiếp theo – ưu tiên theo thứ tự
 
-1. **Xác nhận CI #510/#512 trên HEAD mới nhất `5a6d2b7`**, đặc biệt strict OpenAI schema test và job Python OCR. Sửa mọi lỗi compile/test/integration.
+1. **Theo dõi CI #517/#518** đến khi .NET restore/build/test và MySQL migration integration hoàn tất; frontend + Python OCR đã SUCCESS sau sửa JSX.
 2. Kiểm tra API traceability và UI thực tế; bổ sung tests cho cargo chưa inspection, receipt không tồn tại, inventory balance/location và các quan hệ null.
 3. Hoàn thiện inbound: đối chiếu cargo dự kiến theo từng receipt. Hiện cargo không có ReceiptId trực tiếp, nên nếu nghiệp vụ yêu cầu biết cargo được phân bổ vào receipt trước khi inspection thì cần thiết kế quan hệ phân bổ rõ ràng, không suy luận từ shipment.
 4. Tiếp tục các gói còn lại:
@@ -122,7 +123,7 @@ Chưa xác nhận OpenAI API call thật vì chưa có key trong môi trường 
 
 Đọc file này trước, sau đó:
 1. Kiểm tra PR #3 và branch `feature/document-ai-ocr` để lấy HEAD thực tế (không mặc định HEAD trong ghi chú vẫn mới nhất).
-2. Kiểm tra CI #481, #488, #510, #512 và các run mới hơn; xác nhận test Python và OpenAI schema trên HEAD.
+2. Kiểm tra CI #481, #488, #510, #512, #517, #518 và các run mới hơn; xác nhận test Python và OpenAI schema trên HEAD.
 3. Tiếp tục từ mục **Kế hoạch tiếp theo**, ưu tiên xác nhận CI và kiểm thử traceability.
 4. Mọi thay đổi phải commit lên branch hiện tại, không merge PR.
 5. Sau khi làm xong một nhóm việc, cập nhật file này với commit SHA, test/CI run ID và phần việc còn lại.
