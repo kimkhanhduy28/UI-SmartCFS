@@ -241,3 +241,35 @@ After an inbound receipt exists for a shipment, the bill of lading's number and 
 5. Tiếp tục inbound/traceability acceptance và storage/finance/deployment; không dừng ở việc chỉ tăng số test OCR.
 
 **Tiến độ tổng thể:** giữ mốc nguồn-code 57% làm baseline tạm thời. Chu kỳ này chưa tự ý thay đổi %; chỉ cập nhật sau audit trọng số toàn repo. Đây không phải mức nghiệm thu hoặc production readiness.
+
+
+## Chu kỳ 03 – chốt CI và giảm vòng lặp kiểm tra (12/12/2026 UTC+7)
+
+### Bằng chứng đã hoàn tất
+- CI #552 – run `48899096568`, source commit `d067908d131f5d425733ed9c6e624487327f9a7f`: **cả 3 jobs SUCCESS**.
+  - React frontend build: SUCCESS.
+  - Python OCR: **22 tests PASS**, gồm 7 endpoint tests và 15 helper/provider tests.
+  - .NET restore/build/test và MySQL migration integration: SUCCESS.
+- Link: https://github.com/kimkhanhduy28/UI-SmartCFS/actions/runs/48899096568
+- Đây là bằng chứng cho source tại `d067908`; không tự động áp kết quả này cho commit source mới hơn.
+
+### Bổ sung test sau CI #552
+- Commit `151f5abd673916e2f70172e0d0110ff4f980bda4`: thêm 3 test endpoint:
+  - PDF vượt 15 trang bị từ chối trước khi gọi OCR.
+  - TIFF vượt 15 frame bị từ chối trước khi gọi OCR.
+  - Ảnh không có text OCR trả HTTP 422.
+- Các test này chưa có CI run xác nhận tại thời điểm ghi log; không tuyên bố pass. Chỉ cần xác nhận một lần trên commit mới, không chạy lặp lại test cũ nếu không có source change ảnh hưởng.
+
+### Quy tắc chống lặp kiểm tra – yêu cầu vận hành từ user
+1. Duy trì một bảng bằng chứng: hạng mục, commit SHA, CI run ID, job/test count, kết quả, phạm vi source được kiểm tra.
+2. Không chạy lại test/CI đã pass nếu source liên quan không thay đổi. Khi thay đổi test-only, ưu tiên Python OCR job; khi thay đổi React-only, ưu tiên frontend; khi thay đổi .NET-only, ưu tiên .NET + MySQL nếu migration/DB bị ảnh hưởng.
+3. Chạy full CI khi có thay đổi cross-module, shared contract, dependencies, workflow, migration hoặc tích hợp end-to-end; không chạy full suite chỉ để kiểm tra lại trạng thái.
+4. Khi workflow chưa trigger, kiểm tra đúng SHA/event một lần, ghi rõ thiếu bằng chứng và xử lý trigger; không liên tục poll những SHA cũ hay diễn giải một run cũ thành kết quả mới.
+5. Trước khi dừng, cập nhật cả progress và continuation notes; ghi rõ HEAD mới nhất và test nào cần chạy tiếp. Khi quay lại, đọc hai file, kiểm tra HEAD và chỉ xử lý việc chưa có bằng chứng.
+6. Mỗi nhóm nghiệp vụ có Definition of Done riêng. Đạt DoD và có bằng chứng thì đóng hạng mục, không mở lại chỉ vì bắt đầu chu kỳ/chat mới.
+
+### Trạng thái
+- PR #3: Open + Draft, chưa merge.
+- HEAD tại lần cập nhật này: `151f5abd673916e2f70172e0d0110ff4f980bda4`.
+- PR mergeable: true tại lần kiểm tra gần nhất.
+- Việc kế tiếp: xác nhận 3 test giới hạn trang/TIFF và OCR rỗng trên HEAD mới; sau đó chuyển trọng tâm sang kiểm thử hợp đồng Python → .NET → UI, không lặp lại các test đã pass ở CI #552 nếu không có thay đổi ảnh hưởng.
