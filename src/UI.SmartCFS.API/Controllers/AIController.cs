@@ -8,7 +8,7 @@ namespace UI.SmartCFS.API.Controllers;
 
 [ApiController]
 [Route("api/ai")]
-[Authorize]
+[Authorize(Roles = "ADMIN,MANAGER,STAFF")]
 public sealed class AIController : ControllerBase
 {
     private readonly IAIService _service;
