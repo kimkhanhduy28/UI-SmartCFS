@@ -325,8 +325,8 @@ public sealed class InboundService : IInboundService
     {
         ValidateCode(r.CargoCode);
         ValidateCargo(r.CargoName, r.Quantity, r.Unit, r.GrossWeight, r.Volume);
-        if (!await _db.Shipments.AnyAsync(x => x.Id == r.ShipmentId, ct))
-            throw new InvalidOperationException("Lô hàng không tồn tại.");
+        if (!await _db.Shipments.AnyAsync(x => x.Id == r.ShipmentId && x.Customer.IsActive, ct))
+            throw new InvalidOperationException("Lô hàng không tồn tại hoặc khách hàng đã ngừng hoạt động.");
         var code = r.CargoCode.Trim();
         if (await _db.Cargoes.AnyAsync(x => x.CargoCode == code, ct))
             throw new InvalidOperationException("Mã hàng hóa đã tồn tại.");
@@ -342,8 +342,18 @@ public sealed class InboundService : IInboundService
         ValidateCargo(r.CargoName, r.Quantity, r.Unit, r.GrossWeight, r.Volume);
         var e = await _db.Cargoes.FirstOrDefaultAsync(x => x.Id == id, ct);
         if (e is null) return null;
-        if (!await _db.Shipments.AnyAsync(x => x.Id == r.ShipmentId, ct))
-            throw new InvalidOperationException("Lô hàng không tồn tại.");
+        if (!await _db.Shipments.AnyAsync(x => x.Id == r.ShipmentId && x.Customer.IsActive, ct))
+            throw new InvalidOperationException("Lô hàng không tồn tại hoặc khách hàng đã ngừng hoạt động.");
+        if (e.ShipmentId != r.ShipmentId &&
+            (await _db.InboundReceipts.AnyAsync(x => x.ShipmentId == e.ShipmentId, ct) ||
+             await _db.BillOfLadings.AnyAsync(x => x.ShipmentId == e.ShipmentId, ct) ||
+             await _db.ServiceCharges.AnyAsync(x => x.ShipmentId == e.ShipmentId, ct) ||
+             await _db.CargoInspections.AnyAsync(x => x.CargoId == id, ct) ||
+             await _db.CargoDocuments.AnyAsync(x => x.CargoId == id, ct) ||
+             await _db.CargoHolds.AnyAsync(x => x.CargoId == id, ct) ||
+             await _db.OutboundOrderDetails.AnyAsync(x => x.CargoId == id, ct) ||
+             await _db.InventoryCountDetails.AnyAsync(x => x.CargoId == id, ct)))
+            throw new InvalidOperationException("Không thể chuyển hàng hóa sang lô khác sau khi lô hoặc hàng hóa đã phát sinh nghiệp vụ.");
         var code = r.CargoCode.Trim();
         if (await _db.Cargoes.AnyAsync(x => x.Id != id && x.CargoCode == code, ct))
             throw new InvalidOperationException("Mã hàng hóa đã tồn tại.");
