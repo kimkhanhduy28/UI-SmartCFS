@@ -2,7 +2,7 @@
 
 > Updated: 2026-12-11  
 > Branch: `feature/identity-auth`  
-> Overall source-code progress estimate: **52%** (not an acceptance or production-readiness score).
+> Overall source-code progress estimate: **56%** (not an acceptance or production-readiness score).
 
 ## How the percentage is estimated
 
@@ -20,8 +20,8 @@ The estimate is a planning indicator based on visible implementation breadth. A 
 | Documents | Backend metadata, verification and version APIs present; frontend document register and verification workspace connected | Real object-storage upload, version lifecycle UI and integration tests |
 | Billing | Frontend workspaces for service types, rates, charges, invoices and payments connected to backend APIs | Validate pricing/tax rules, invoice lifecycle and payment reconciliation with integration tests |
 | AI | Frontend request/result/alert management connected to lifecycle APIs; no inference integration | Connect local/provider model inference, evaluate outputs and add safety/quality gates |
-| Audit and reports | Audit foundation present; warehouse stock/capacity report connected, broader operational reports pending | Audit coverage and operational report validation |
-| Quality and delivery | Earlier CI for commit 4e1b82d passed frontend and backend builds; later Documents/Billing/AI/Identity UI commits are undergoing fresh CI; integration tests and security review pending | Green CI on current HEAD, integration tests, security review |
+| Audit and reports | ADMIN-only audit log API plus warehouse stock/capacity and audit report workspace connected | Validate audit completeness, filters, exports and operational report reconciliation |
+| Quality and delivery | Earlier CI for commit 4e1b82d passed frontend and backend builds; later Documents/Billing/AI/Identity/Reports UI commits are undergoing fresh CI; integration tests and security review pending | Green CI on current HEAD, integration tests, security review |
 
 ## Immediate priority: warehouse operations
 
@@ -46,4 +46,4 @@ The estimate is a planning indicator based on visible implementation breadth. A 
 
 ## Current caveat
 
-The progress bar shown on the dashboard is an estimate of implementation breadth only. It must not be interpreted as a verified percentage of working or production-ready functionality. The CI run for commit 4e1b82d completed successfully for both frontend and backend builds. Subsequent Documents, Billing, AI and Identity administration UI changes have been committed after that run and must pass a fresh CI run. End-to-end behavior, database concurrency, object storage and real AI inference still require integration and operational verification. End-to-end behavior and database concurrency still require integration tests.
+The progress bar shown on the dashboard is an estimate of implementation breadth only. It must not be interpreted as a verified percentage of working or production-ready functionality. The CI run for commit 4e1b82d completed successfully for both frontend and backend builds. Subsequent Documents, Billing, AI, Identity administration and Reports UI changes have been committed after that run and must pass a fresh CI run. End-to-end behavior, database concurrency, object storage and real AI inference still require integration and operational verification. End-to-end behavior and database concurrency still require integration tests.
