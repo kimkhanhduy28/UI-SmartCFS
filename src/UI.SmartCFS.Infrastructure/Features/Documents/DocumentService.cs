@@ -21,6 +21,12 @@ public sealed class DocumentService : IDocumentService
         return await q.OrderByDescending(x => x.CreatedAt).Select(x => ToDto(x)).ToListAsync(ct);
     }
 
+    public async Task<CargoDocumentDto?> GetDocumentAsync(Guid id, CancellationToken ct)
+    {
+        var document = await _db.CargoDocuments.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, ct);
+        return document is null ? null : ToDto(document);
+    }
+
     public async Task<CargoDocumentDto> CreateDocumentAsync(CreateCargoDocumentRequest r, Guid? userId, CancellationToken ct)
     {
         Code(r.DocumentCode);
