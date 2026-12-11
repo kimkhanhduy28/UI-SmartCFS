@@ -125,11 +125,14 @@ app.UseMiddleware<AuditLogMiddleware>();
 app.MapGet("/health", () => Results.Ok(new { status = "healthy", service = "UI.SmartCFS.API" }));
 app.MapControllers();
 
-await using (var scope = app.Services.CreateAsyncScope())
+if (!app.Environment.IsEnvironment("Testing"))
 {
+    await using var scope = app.Services.CreateAsyncScope();
     var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
     await dbContext.Database.MigrateAsync();
     await IdentityDataSeeder.SeedAsync(dbContext, scope.ServiceProvider.GetRequiredService<IConfiguration>());
 }
 
 app.Run();
+
+public partial class Program { }
