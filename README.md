@@ -84,11 +84,26 @@ npm run dev
 
 Mặc định frontend gọi API tại `http://localhost:5298/api`. Có thể ghi đè bằng biến môi trường `VITE_API_URL`.
 
+## Tích hợp AI local bằng Ollama
+
+1. Cài Ollama trên máy chạy mô hình và tải model phù hợp với tài nguyên phần cứng, ví dụ `ollama pull qwen2.5:3b`.
+2. Khởi động Ollama, mặc định API lắng nghe tại `http://localhost:11434`.
+3. Cấu hình endpoint cho backend bằng User Secrets:
+
+```bash
+dotnet user-secrets set "AI:Ollama:BaseUrl" "http://localhost:11434" --project src/UI.SmartCFS.API
+```
+
+4. Tạo yêu cầu AI trong phân hệ AI, nhập đúng tên model đã tải (ví dụ `qwen2.5:3b`), loại tác vụ và dữ liệu đầu vào.
+5. Chọn **Chạy AI**. Backend gửi tác vụ tới Ollama, cập nhật trạng thái Pending → Running → Completed/Failed và lưu kết quả vào AIResult.
+
+Nếu backend và Ollama chạy trên hai máy/containers khác nhau, thay `localhost` bằng địa chỉ mà backend có thể truy cập. Không expose Ollama trực tiếp ra Internet. Kết quả AI chỉ có tính hỗ trợ, không tự động quyết định phân loại, giữ hàng, xuất hàng hoặc tính phí.
+
 ## Lưu ý triển khai
 
 - Các API nghiệp vụ yêu cầu JWT.
 - API quản trị Identity và Audit giới hạn ADMIN.
-- Các API AI hiện quản lý vòng đời request/result/alert; chưa tự gọi mô hình AI hoặc nhà cung cấp inference.
+- AI hỗ trợ chạy suy luận qua Ollama API tương thích local; cấu hình endpoint bằng User Secrets/environment variables. Kết quả được lưu vào AIResult và phải được nhân viên rà soát trước khi áp dụng.
 - Document API hiện quản lý metadata, xác minh và version metadata; chưa tích hợp object storage/file upload.
 - Báo cáo tải trọng/thể tích hiện ước tính theo tỷ lệ số lượng hàng, không phải dữ liệu cảm biến thực tế.
 - Cần chạy build, integration tests, security review và kiểm thử nghiệp vụ với dữ liệu mẫu trước khi triển khai production.
