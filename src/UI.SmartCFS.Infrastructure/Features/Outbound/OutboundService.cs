@@ -76,8 +76,16 @@ public sealed class OutboundService : IOutboundService
             throw new InvalidOperationException($"Trạng thái hiện tại của đơn xuất không hợp lệ hoặc không cho phép chuyển sang {status}.");
         if (status == "Picking" && !await _db.PickingTasks.AnyAsync(x => x.OutboundOrderId == id, ct))
             throw new InvalidOperationException("Cần tạo nhiệm vụ lấy hàng trước khi chuyển sang Picking.");
-        if (status == "Inspected" && !await _db.OutboundInspections.AnyAsync(x => x.OutboundOrderId == id && x.IsPassed, ct))
-            throw new InvalidOperationException("Đơn chưa có kiểm tra xuất hàng đạt.");
+        if (status == "Inspected")
+        {
+            var cargoIds = await _db.OutboundOrderDetails.Where(x => x.OutboundOrderId == id)
+                .Select(x => x.CargoId).ToListAsync(ct);
+            var passedCargoIds = await _db.OutboundInspections
+                .Where(x => x.OutboundOrderId == id && x.IsPassed)
+                .Select(x => x.CargoId).Distinct().ToListAsync(ct);
+            if (cargoIds.Count == 0 || cargoIds.Any(cargoId => !passedCargoIds.Contains(cargoId)))
+                throw new InvalidOperationException("Tất cả hàng hóa trong đơn phải có kết quả kiểm tra xuất hàng đạt.");
+        }
         if (status == "ReadyForRelease")
         {
             var lineCargoIds = await _db.OutboundOrderDetails.Where(x => x.OutboundOrderId == id).Select(x => x.CargoId).ToListAsync(ct);
