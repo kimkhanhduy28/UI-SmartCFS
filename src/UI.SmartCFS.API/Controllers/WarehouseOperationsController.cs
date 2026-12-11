@@ -155,7 +155,7 @@ public sealed class WarehouseOperationsController(AppDbContext db) : ControllerB
                               join cargo in db.Cargoes.AsNoTracking() on balance.CargoId equals cargo.Id
                               join location in db.WarehouseLocations.AsNoTracking() on balance.LocationId equals location.Id
                               let available = balance.QuantityOnHand - balance.QuantityReserved
-                              where available <= 5 && balance.QuantityOnHand > 0
+                              where available <= 5
                               select new { Type = "LOW_STOCK", Severity = available <= 1 ? "HIGH" : "MEDIUM",
                                   cargo.CargoCode, cargo.CargoName, location.LocationCode, Available = available,
                                   Message = "Tồn khả dụng thấp, cần kiểm tra kế hoạch nhập bổ sung." }).ToListAsync(ct);
