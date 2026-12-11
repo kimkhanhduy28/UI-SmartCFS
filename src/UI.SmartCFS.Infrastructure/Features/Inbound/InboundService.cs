@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using UI.SmartCFS.Application.Features.Inbound.DTOs;
 using UI.SmartCFS.Application.Features.Inbound.Interfaces;
 using UI.SmartCFS.Domain.Entities.Inbound;
+using UI.SmartCFS.Domain.Entities.Inventory;
 using UI.SmartCFS.Infrastructure.Persistence;
 
 namespace UI.SmartCFS.Infrastructure.Features.Inbound;
@@ -193,6 +194,60 @@ public sealed class InboundService : IInboundService
         e.ReceiptCode = code; e.ShipmentId = r.ShipmentId; e.ContainerId = r.ContainerId;
         e.ReceivedAt = r.ReceivedAt; e.Status = r.Status.Trim(); e.Notes = Clean(r.Notes);
         await _db.SaveChangesAsync(ct); return await ReceiptDtoAsync(id, ct);
+    }
+
+    public async Task<InboundReceiptDto?> PutawayReceiptAsync(Guid id, PutawayInboundReceiptRequest request, Guid? userId, CancellationToken ct)
+    {
+        var receipt = await _db.InboundReceipts.FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (receipt is null) return null;
+        if (receipt.Status == "Stored")
+            throw new InvalidOperationException("Phiếu nhập này đã được đưa hàng vào kho.");
+        if (request.Lines is null || request.Lines.Count == 0)
+            throw new InvalidOperationException("Phiếu đưa hàng vào kho phải có ít nhất một dòng.");
+        if (request.Lines.Any(x => x.Quantity <= 0))
+            throw new InvalidOperationException("Số lượng đưa vào kho phải lớn hơn 0.");
+        if (request.Lines.GroupBy(x => new { x.CargoId, x.LocationId }).Any(g => g.Count() > 1))
+            throw new InvalidOperationException("Không được trùng hàng hóa và vị trí trong cùng phiếu.");
+        
+        await using var tx = await _db.Database.BeginTransactionAsync(ct);
+        foreach (var line in request.Lines)
+        {
+            var cargo = await _db.Cargoes.FirstOrDefaultAsync(x => x.Id == line.CargoId && x.ShipmentId == receipt.ShipmentId, ct)
+                ?? throw new InvalidOperationException("Hàng hóa không thuộc lô hàng của phiếu nhập.");
+            var location = await _db.WarehouseLocations.Include(x => x.Zone)
+                .FirstOrDefaultAsync(x => x.Id == line.LocationId && x.IsActive, ct)
+                ?? throw new InvalidOperationException("Vị trí lưu trữ không tồn tại hoặc đã ngừng hoạt động.");
+            var alreadyStored = await _db.InventoryMovements
+                .Where(x => x.CargoId == line.CargoId && x.MovementType == "IN")
+                .SumAsync(x => (decimal?)x.Quantity, ct) ?? 0m;
+            if (alreadyStored + line.Quantity > cargo.Quantity)
+                throw new InvalidOperationException($"Số lượng nhập kho của {cargo.CargoCode} vượt số lượng khai báo trên lô hàng.");
+            var balance = await _db.InventoryBalances.FirstOrDefaultAsync(
+                x => x.CargoId == line.CargoId && x.LocationId == line.LocationId, ct);
+            if (balance is null)
+            {
+                balance = new InventoryBalance { CargoId = line.CargoId, LocationId = line.LocationId,
+                    QuantityOnHand = line.Quantity, Status = "Available", LastUpdatedAt = DateTime.UtcNow };
+                _db.InventoryBalances.Add(balance);
+            }
+            else
+            {
+                balance.QuantityOnHand += line.Quantity;
+                balance.Status = "Available";
+                balance.LastUpdatedAt = DateTime.UtcNow;
+            }
+            _db.InventoryMovements.Add(new InventoryMovement
+            {
+                CargoId = line.CargoId, ToLocationId = line.LocationId, MovementType = "IN",
+                Quantity = line.Quantity, ReferenceCode = receipt.ReceiptCode,
+                Notes = string.IsNullOrWhiteSpace(line.Notes) ? "Đưa hàng vào vị trí lưu trữ từ phiếu nhập" : line.Notes.Trim(),
+                PerformedBy = userId, MovementDate = DateTime.UtcNow
+            });
+        }
+        receipt.Status = "Stored";
+        await _db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
+        return await ReceiptDtoAsync(id, ct);
     }
 
     public async Task<bool> DeleteReceiptAsync(Guid id, CancellationToken ct)
