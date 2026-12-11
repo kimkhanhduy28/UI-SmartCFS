@@ -51,7 +51,7 @@ public sealed class OutboundService : IOutboundService
         return await OrderDtoAsync(order.Id, ct);
     }
 
-    public async Task<OutboundOrderDto?> UpdateOrderStatusAsync(Guid id, string status, CancellationToken ct)
+    public async Task<OutboundOrderDto?> UpdateOrderStatusAsync(Guid id, string status, Guid? userId, CancellationToken ct)
     {
         var allowed = new[] { "Pending", "Approved", "Picking", "Inspected", "ReadyForRelease", "Released", "Cancelled" };
         if (!allowed.Contains(status)) throw new InvalidOperationException("Trạng thái đơn xuất không hợp lệ.");
@@ -87,7 +87,10 @@ public sealed class OutboundService : IOutboundService
         }
         if (status == "Released")
         {
-            await using var tx = await _db.Database.BeginTransactionAsync(ct);
+            await using var tx = await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+            var currentStatus = await _db.OutboundOrders.Where(x => x.Id == id).Select(x => x.Status).SingleAsync(ct);
+            if (currentStatus != "ReadyForRelease")
+                throw new InvalidOperationException("Đơn xuất đã được xử lý hoặc không còn ở trạng thái chờ giải phóng.");
             var details = await _db.OutboundOrderDetails.Where(x => x.OutboundOrderId == id).ToListAsync(ct);
             foreach (var detail in details)
             {
@@ -109,7 +112,7 @@ public sealed class OutboundService : IOutboundService
                     if (balance.QuantityOnHand == 0) balance.Status = "Empty";
                     _db.InventoryMovements.Add(new InventoryMovement { CargoId = detail.CargoId,
                         FromLocationId = task.LocationId, MovementType = "OUT",
-                        Quantity = task.PickedQuantity, ReferenceCode = e.OrderCode,
+                        Quantity = task.PickedQuantity, ReferenceCode = e.OrderCode, PerformedBy = userId,
                         Notes = $"Xuất theo nhiệm vụ lấy hàng {task.TaskCode}", MovementDate = DateTime.UtcNow });
                 }
                 detail.ReleasedQuantity = pickedTotal;
