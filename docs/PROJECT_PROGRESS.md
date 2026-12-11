@@ -295,3 +295,13 @@ After an inbound receipt exists for a shipment, the bill of lading's number and 
 1. Chạy xác nhận mới cho source HEAD `075db1a` (full CI vì thay đổi Python contract + React UI).
 2. Sau khi pass, chốt OCR endpoint contract; chuyển sang kiểm thử đầu-cuối lịch sử OCR/review/reconciliation/inbound draft.
 3. Sau đó chuyển sang các hạng mục còn lại trong phạm vi dự án, không tiếp tục chỉnh OCR nhỏ lẻ trừ khi phát hiện lỗi thực tế.
+
+
+### CI #565 – xác nhận source OCR mới nhất (đang chạy tại thời điểm ghi nhận)
+- Run: https://github.com/kimkhanhduy28/UI-SmartCFS/actions/runs/48899546344
+- Source commit được kiểm tra: `5d332ff363fac64fc8df6fad8b6dea5436c3e3e5` (bao gồm source OCR tại `075db1a` và hai file nhật ký cập nhật).
+- React frontend: SUCCESS.
+- Python OCR: SUCCESS, **26/26 tests**; log xác nhận test giới hạn trang PDF/TIFF, blank OCR và long text truncation đều pass.
+- .NET backend: Restore SUCCESS; Build đang chạy; Test và MySQL migration chưa bắt đầu tại thời điểm ghi nhận.
+- Có thêm run #568 được GitHub báo trên cùng SHA; không theo dõi song song để tránh lặp poll. Dùng run #565 làm run chính cho lần xác minh này.
+- Không được kết luận full CI pass cho tới khi job .NET kết thúc. Nếu phiên bị ngắt, chỉ tiếp tục poll run #565, không khởi chạy lại toàn bộ CI.
