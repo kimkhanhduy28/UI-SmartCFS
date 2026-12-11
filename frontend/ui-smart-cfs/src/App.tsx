@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import './App.css';
-const API=import.meta.env.VITE_API_URL||'http://localhost:5000';
+const API=import.meta.env.VITE_API_URL||'';
 type Cargo={id:string;cargoCode:string;cargoName:string;unit:string};
 type Loc={id:string;locationCode:string};
 type Balance={id:string;cargoCode:string;cargoName:string;unit:string;locationCode:string;quantityOnHand:number;quantityReserved:number;quantityAvailable:number};
