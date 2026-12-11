@@ -203,3 +203,18 @@ User phản ánh nhiều giờ bị tiêu tốn vì mỗi lần bị ngắt quã
 - Chưa có CI run/status mới trên `075db1a`. Không tự lặp lại CI #552 và không coi thay đổi mới đã pass. Do có thay đổi contract Python + UI, cần một CI run mới để nghiệm thu.
 - Việc kế tiếp: trigger/xác nhận CI trên HEAD mới; sau đó kiểm tra luồng OCR history/review/reconciliation và tạo inbound draft. Khi CI pass thì đánh dấu gói OCR endpoint đã đóng, chỉ mở lại khi có bug/sample chứng từ thực tế.
 - Quy tắc tiết kiệm thời gian: không poll các run cũ; không chạy lại nhóm test đã pass nếu source tương ứng không đổi; full CI chỉ khi có cross-module contract change như lần này. Cập nhật cả hai file trước khi dừng.
+
+
+## CI #565 – trạng thái mới nhất để tiếp quản
+- Run chính: `48899546344` – https://github.com/kimkhanhduy28/UI-SmartCFS/actions/runs/48899546344
+- Source SHA: `5d332ff363fac64fc8df6fad8b6dea5436c3e3e5`, PR HEAD tại lần kiểm tra.
+- React frontend SUCCESS.
+- Python OCR SUCCESS **26/26 tests**; test long text truncation, blank OCR, PDF/TIFF page limit đều pass.
+- .NET Restore SUCCESS; Build đang chạy; Test/MySQL migration pending.
+- Có run #568 trên cùng SHA; không poll lặp. Tiếp quản chỉ kiểm tra run #565 đến khi kết thúc.
+- Khi full CI pass, ghi kết quả cuối vào đây. Nếu .NET fail, chỉ sửa lỗi thực tế và chạy lại phần liên quan khi có khả năng; không chạy lại Python/React nếu source không đổi.
+
+## Quy tắc cập nhật nhật ký không kích hoạt CI thừa
+- Khi chỉ cập nhật tài liệu tiến độ/bàn giao, dùng commit message có `[skip ci]` để tránh tạo thêm một vòng full CI chỉ vì ghi nhật ký.
+- Khi source hoặc workflow thay đổi, không dùng skip CI.
+- HEAD hiện tại có thể tiến thêm do commit tài liệu; source SHA cần đối chiếu riêng trong log và CI.
