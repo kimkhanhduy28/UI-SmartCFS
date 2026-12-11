@@ -21,7 +21,7 @@ The estimate is a planning indicator based on visible implementation breadth. A 
 | Billing | Frontend workspaces for service types, rates, charges, invoices and payments connected to backend APIs | Validate pricing/tax rules, invoice lifecycle and payment reconciliation with integration tests |
 | AI | Frontend request/result/alert management connected to lifecycle APIs; no inference integration | Connect local/provider model inference, evaluate outputs and add safety/quality gates |
 | Audit and reports | ADMIN-only audit log API plus warehouse stock/capacity and audit report workspace connected | Validate audit completeness, filters, exports and operational report reconciliation |
-| Quality and delivery | CI for commit e2f6285 passed React frontend and .NET backend build jobs; integration tests and security review are not yet implemented | Add automated tests, verify green CI on final HEAD and complete security review |
+| Security and quality | Internal business APIs now require ADMIN/MANAGER/STAFF; identity and audit endpoints are ADMIN-only; login/register have IP-based rate limiting. CI for commit e2f6285 passed frontend/backend builds, but latest security commits are pending CI. | Add role-boundary and rate-limit tests, customer data scoping, integration tests and security review |
 
 ## Immediate priority: warehouse operations
 
@@ -46,4 +46,4 @@ The estimate is a planning indicator based on visible implementation breadth. A 
 
 ## Current caveat
 
-The progress bar shown on the dashboard is an estimate of implementation breadth only. It must not be interpreted as a verified percentage of working or production-ready functionality. The CI run for commit e2f6285 completed successfully for both React frontend and .NET backend build jobs. Build success does not establish database integration or end-to-end workflow correctness. End-to-end behavior, database concurrency, object storage and real AI inference still require integration and operational verification. End-to-end behavior and database concurrency still require integration tests.
+The progress bar shown on the dashboard is an estimate of implementation breadth only. It must not be interpreted as a verified percentage of working or production-ready functionality. The CI run for commit e2f6285 completed successfully for both React frontend and .NET backend build jobs. Build success does not establish database integration or end-to-end workflow correctness. Internal APIs are role-restricted to ADMIN/MANAGER/STAFF; ADMIN-only endpoints remain isolated. Authentication requests are rate-limited by client IP (10 requests/minute). End-to-end behavior, database concurrency, object storage and real AI inference still require integration and operational verification. End-to-end behavior and database concurrency still require integration tests.
