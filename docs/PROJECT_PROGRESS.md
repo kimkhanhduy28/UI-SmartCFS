@@ -385,3 +385,10 @@ After an inbound receipt exists for a shipment, the bill of lading's number and 
 - Fix commit: `2a9be80bb878e3c1dace011931a955ac823dcfa2` (test-only). Tra cứu workflow runs theo SHA mới ở cả push và pull_request chưa trả run; chưa có bằng chứng CI mới đã trigger. Không dùng CI #579 để xác nhận fix.
 - Không chạy lại React/Python thủ công: source tương ứng không đổi. Khi workflow cho SHA fix xuất hiện, chỉ cần theo dõi job liên quan và MySQL integration (sẽ được chạy sau khi .NET tests pass).
 - PR #3 cần giữ Open + Draft, chưa merge. Bước kế tiếp: xác nhận workflow run cho commit fix; nếu không trigger, kiểm tra event/PR head một lần rồi xử lý nguyên nhân, không poll các run cũ.
+
+
+## Bổ sung – CI #582 cho assertion fix (12/12/2026 UTC+7)
+
+- Fix test đã được CI trigger: run #582 / `48901451705`, pull_request event, PR HEAD lúc kiểm tra `4dc52417c33f7c1540c3002e69345cf8d99c9a03` (source fix `2a9be80bb878e3c1dace011931a955ac823dcfa2` cộng checkpoint docs).
+- Trạng thái job lần kiểm tra: Python OCR job SUCCESS; React đang Build; .NET backend đang Initialize containers, các bước Restore/Build/Test/MySQL pending. Chưa kết luận workflow.
+- Chỉ theo dõi run #582; không chạy lại riêng Python/React và không dùng run #579 để xác nhận fix.
