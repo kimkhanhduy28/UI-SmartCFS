@@ -91,25 +91,28 @@ public sealed class OutboundService : IOutboundService
             var details = await _db.OutboundOrderDetails.Where(x => x.OutboundOrderId == id).ToListAsync(ct);
             foreach (var detail in details)
             {
-                var qty = detail.ApprovedQuantity;
-                var remaining = qty;
-                var balances = await _db.InventoryBalances.Where(x => x.CargoId == detail.CargoId && (x.QuantityOnHand - x.QuantityReserved) > 0)
-                    .OrderBy(x => x.CreatedAt).ToListAsync(ct);
-                if (balances.Sum(x => x.QuantityAvailable) < qty)
-                    throw new InvalidOperationException($"Tồn khả dụng không đủ cho hàng hóa {detail.CargoId}.");
-                foreach (var balance in balances)
+                if (await _db.CargoHolds.AnyAsync(x => x.CargoId == detail.CargoId && x.Status == "Active", ct))
+                    throw new InvalidOperationException($"Hàng hóa {detail.CargoId} đang bị giữ, không thể xuất.");
+                var tasks = await _db.PickingTasks.Where(x => x.OutboundOrderId == id &&
+                    x.CargoId == detail.CargoId && x.Status == "Completed" && x.PickedQuantity > 0).ToListAsync(ct);
+                var pickedTotal = tasks.Sum(x => x.PickedQuantity);
+                if (pickedTotal < detail.ApprovedQuantity)
+                    throw new InvalidOperationException($"Số lượng lấy thực tế chưa đủ cho hàng hóa {detail.CargoId}.");
+                foreach (var task in tasks)
                 {
-                    if (remaining <= 0) break;
-                    var take = Math.Min(balance.QuantityAvailable, remaining);
-                    balance.QuantityOnHand -= take;
+                    var balance = await _db.InventoryBalances.FirstOrDefaultAsync(
+                        x => x.CargoId == detail.CargoId && x.LocationId == task.LocationId, ct);
+                    if (balance is null || balance.QuantityOnHand < task.PickedQuantity)
+                        throw new InvalidOperationException($"Tồn kho tại vị trí lấy hàng không đủ cho nhiệm vụ {task.TaskCode}.");
+                    balance.QuantityOnHand -= task.PickedQuantity;
                     balance.LastUpdatedAt = DateTime.UtcNow;
-                    remaining -= take;
+                    if (balance.QuantityOnHand == 0) balance.Status = "Empty";
                     _db.InventoryMovements.Add(new InventoryMovement { CargoId = detail.CargoId,
-                        FromLocationId = balance.LocationId, MovementType = "OUT",
-                        Quantity = take, ReferenceCode = e.OrderCode, Notes = "Xuất theo đơn hàng",
-                        MovementDate = DateTime.UtcNow });
+                        FromLocationId = task.LocationId, MovementType = "OUT",
+                        Quantity = task.PickedQuantity, ReferenceCode = e.OrderCode,
+                        Notes = $"Xuất theo nhiệm vụ lấy hàng {task.TaskCode}", MovementDate = DateTime.UtcNow });
                 }
-                detail.ReleasedQuantity = qty;
+                detail.ReleasedQuantity = pickedTotal;
             }
             e.Status = status; e.ActualReleaseDate = DateTime.UtcNow; e.UpdatedAt = DateTime.UtcNow;
             await _db.SaveChangesAsync(ct); await tx.CommitAsync(ct);
