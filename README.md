@@ -29,6 +29,8 @@ docs/                          # Architecture and requirements
 
 Theo dõi tiến độ triển khai và các tiêu chí nghiệm thu tại [docs/PROJECT_PROGRESS.md](docs/PROJECT_PROGRESS.md). Tỷ lệ trên dashboard là ước tính phát triển, không thay thế kết quả build và kiểm thử.
 
+Khi cần tiếp tục công việc sau khi cuộc hội thoại bị gián đoạn, hãy đọc [docs/CONTINUATION_NOTES.md](docs/CONTINUATION_NOTES.md) để xem branch/PR, commit gần nhất, CI, phần đã hoàn thành và kế hoạch tiếp theo.
+
 ## Phân hệ
 
 - Identity & RBAC: đăng ký, đăng nhập, vai trò, quyền và quản trị người dùng.
