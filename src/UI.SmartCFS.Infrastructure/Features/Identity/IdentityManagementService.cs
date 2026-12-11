@@ -1,3 +1,4 @@
+using System.Data;
 using Microsoft.EntityFrameworkCore;
 using UI.SmartCFS.Application.Features.Identity.DTOs;
 using UI.SmartCFS.Application.Features.Identity.Interfaces;
@@ -45,6 +46,7 @@ public sealed class IdentityManagementService : IIdentityManagementService
 
     public async Task SetUserStatusAsync(Guid userId, bool isActive, CancellationToken cancellationToken = default)
     {
+        await using var transaction = await _context.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
         var user = await _context.Users.FirstOrDefaultAsync(x => x.Id == userId, cancellationToken)
             ?? throw new KeyNotFoundException("Không tìm thấy người dùng.");
 
@@ -63,10 +65,12 @@ public sealed class IdentityManagementService : IIdentityManagementService
         user.IsActive = isActive;
         user.UpdatedAt = DateTime.UtcNow;
         await _context.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
     }
 
     public async Task SetUserRolesAsync(Guid userId, IReadOnlyCollection<Guid> roleIds, CancellationToken cancellationToken = default)
     {
+        await using var transaction = await _context.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
         var userExists = await _context.Users.AnyAsync(x => x.Id == userId, cancellationToken);
         if (!userExists)
             throw new KeyNotFoundException("Không tìm thấy người dùng.");
@@ -113,6 +117,7 @@ public sealed class IdentityManagementService : IIdentityManagementService
         }
 
         await _context.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
     }
 
     public async Task<IReadOnlyList<RoleSummaryDto>> GetRolesAsync(CancellationToken cancellationToken = default)
