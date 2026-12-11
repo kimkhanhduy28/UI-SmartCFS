@@ -171,3 +171,15 @@ After an inbound receipt exists for a shipment, the bill of lading's number and 
 - Commits: `ea84b48` (provider helper), `808621c` (app integration), `c4584e2` (tests).
 - Trạng thái xác minh: chưa có CI run gắn với HEAD `c4584e25db7b59efb376d023f32f6c0e5525a012` tại lần kiểm tra. Không ghi nhận các test mới là pass trước khi CI chạy.
 - Bước tiếp: xác nhận workflow run mới; nếu chưa được trigger thì kiểm tra trigger/branch và kích hoạt lại theo cơ chế GitHub Actions được phép. Sau đó tiếp tục endpoint-level tests.
+
+
+### Bổ sung xác minh và trạng thái bàn giao sau provider fallback
+
+- Chu kỳ 02 có thêm source commits `ea84b48`, `808621c`, `c4584e2`, `8807e9d`: tách fallback orchestration, nối endpoint sang helper và thêm 3 async tests cho no-key, OpenAI timeout, OpenAI success.
+- HEAD hiện tại lúc cập nhật: `8807e9d06079bf4bdf03dc447aba6d64481e07a9`.
+- Các CI đã pass nhưng chạy trên commit cũ hơn phần provider fallback:
+  - CI #520 (run `48897955443`, commit `f2ed6ffc`): React, .NET build/test/MySQL và Python OCR đều SUCCESS.
+  - CI #517/#518 (runs `48897809226` / `48897814240`): React, .NET/MySQL và Python OCR 12/12 đều SUCCESS trên source trước phần tách fallback.
+- CI #522 (run `48898102694`, commit `531ebb4`) và #524 (run `48898133743`, commit `31bf4ee`) là các commit tài liệu trước provider fallback. #524 frontend + Python 12 tests SUCCESS; backend còn chạy ở lần poll gần nhất.
+- **Quan trọng:** chưa có CI run gắn với HEAD `8807e9d`; do đó 3 async tests mới và endpoint refactor chưa được CI xác nhận. Không dùng #520/#522/#524 để khẳng định code mới đã pass.
+- Cần trigger/xác nhận CI trên HEAD mới nhất hoặc kiểm tra vì sao commit source mới chưa có workflow run. Sau khi có run mới, xác nhận Python test count tăng từ 12 lên 15, cùng React, .NET, MySQL.
