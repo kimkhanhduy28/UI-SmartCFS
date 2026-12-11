@@ -61,8 +61,11 @@ public sealed class InspectionService : IInspectionService
     {
         ValidateCode(r.DiscrepancyCode);
         if (string.IsNullOrWhiteSpace(r.DiscrepancyType) || string.IsNullOrWhiteSpace(r.Description) ||
-            string.IsNullOrWhiteSpace(r.Severity))
-            throw new InvalidOperationException("Loại, mô tả và mức độ sai lệch là bắt buộc.");
+            string.IsNullOrWhiteSpace(r.Severity) ||
+            (r.ExpectedQuantity.HasValue && r.ExpectedQuantity.Value < 0) ||
+            (r.ActualQuantity.HasValue && r.ActualQuantity.Value < 0) ||
+            !new[] { "Low", "Medium", "High", "Critical" }.Contains(r.Severity, StringComparer.OrdinalIgnoreCase))
+            throw new InvalidOperationException("Loại, mô tả, mức độ hoặc số lượng sai lệch không hợp lệ.");
         var inspection = await _db.CargoInspections.FirstOrDefaultAsync(x => x.Id == r.CargoInspectionId, ct)
             ?? throw new InvalidOperationException("Phiếu kiểm tra không tồn tại.");
         var code = r.DiscrepancyCode.Trim();
