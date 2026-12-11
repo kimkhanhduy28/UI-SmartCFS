@@ -22,9 +22,9 @@ const menuItems = [
   { key: 'settings', icon: <SettingOutlined />, label: 'Quản trị' },
 ]
 const endpointMap: Record<string, string> = {
-  master: '/masterdata/customers', inbound: '/inbound/shipments', inventory: '/inventory/balances',
+  master: '/master-data/customers', inbound: '/inbound/shipments', inventory: '/inventory/balances',
   inspection: '/inspection/cargo-inspections', outbound: '/outbound/orders', documents: '/documents',
-  billing: '/billing/invoices',
+  billing: '/billing/invoices', ai: '/ai/requests',
 }
 const titleMap: Record<string, string> = Object.fromEntries(menuItems.map(x => [x.key, x.label]))
 
