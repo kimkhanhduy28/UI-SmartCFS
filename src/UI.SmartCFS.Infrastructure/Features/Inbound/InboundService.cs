@@ -471,6 +471,60 @@ public sealed class InboundService : IInboundService
         _db.InboundReceipts.Remove(e); await _db.SaveChangesAsync(ct); return true;
     }
 
+
+    public async Task<CargoTraceabilityDto?> GetCargoTraceabilityAsync(string cargoCode, CancellationToken ct)
+    {
+        var code = cargoCode?.Trim();
+        if (string.IsNullOrWhiteSpace(code)) throw new InvalidOperationException("Mã hàng hóa không được để trống.");
+        var cargoId = await _db.Cargoes.AsNoTracking()
+            .Where(x => x.CargoCode == code).Select(x => (Guid?)x.Id).SingleOrDefaultAsync(ct);
+        if (!cargoId.HasValue) return null;
+
+        var cargo = await CargoDtoAsync(cargoId.Value, ct);
+        var shipment = await ShipmentDtoAsync(cargo.ShipmentId, ct);
+        var bills = await _db.BillOfLadings.AsNoTracking().Where(x => x.ShipmentId == cargo.ShipmentId)
+            .OrderBy(x => x.IssueDate).Select(x => new BillOfLadingDto(x.Id, x.BLNumber, x.ShipmentId,
+                shipment.ShipmentCode, x.Shipper, x.Consignee, x.NotifyParty, x.PortOfLoading,
+                x.PortOfDischarge, x.IssueDate)).ToListAsync(ct);
+
+        var inspections = await _db.CargoInspections.AsNoTracking().Where(x => x.CargoId == cargoId.Value)
+            .OrderBy(x => x.CreatedAt).Select(x => new CargoTraceInspectionDto(x.Id, x.InspectionCode,
+                x.InboundReceiptId, x.InspectionType, x.ExpectedQuantity, x.ActualQuantity, x.Condition,
+                x.HasDamage, x.DamageDescription, x.Status, x.InspectedAt, x.Notes)).ToListAsync(ct);
+        var inspectionIds = inspections.Select(x => x.Id).ToArray();
+        var discrepancies = await _db.CargoDiscrepancies.AsNoTracking().Where(x => x.CargoId == cargoId.Value)
+            .OrderBy(x => x.CreatedAt).Select(x => new CargoTraceDiscrepancyDto(x.Id, x.DiscrepancyCode,
+                x.CargoInspectionId, x.DiscrepancyType, x.ExpectedQuantity, x.ActualQuantity,
+                x.Description, x.Severity, x.Status, x.CreatedAt, x.ResolvedAt, x.ResolutionNotes))
+            .ToListAsync(ct);
+        var holds = await _db.CargoHolds.AsNoTracking().Where(x => x.CargoId == cargoId.Value)
+            .OrderBy(x => x.HeldAt).Select(x => new CargoTraceHoldDto(x.Id, x.HoldCode, x.HoldReason,
+                x.Status, x.HeldAt, x.ReleasedAt, x.ReleaseNotes)).ToListAsync(ct);
+        var balances = await _db.InventoryBalances.AsNoTracking().Where(x => x.CargoId == cargoId.Value)
+            .OrderBy(x => x.LocationId).Select(x => new CargoTraceBalanceDto(x.LocationId,
+                _db.WarehouseLocations.Where(l => l.Id == x.LocationId).Select(l => l.LocationCode).FirstOrDefault() ?? "",
+                x.QuantityOnHand, x.QuantityReserved, x.QuantityOnHand - x.QuantityReserved,
+                x.Status, x.LastUpdatedAt)).ToListAsync(ct);
+        var movements = await _db.InventoryMovements.AsNoTracking().Where(x => x.CargoId == cargoId.Value)
+            .OrderBy(x => x.MovementDate).Select(x => new CargoTraceMovementDto(x.Id, x.MovementType,
+                x.Quantity, x.FromLocationId,
+                x.FromLocationId == null ? null : _db.WarehouseLocations.Where(l => l.Id == x.FromLocationId).Select(l => l.LocationCode).FirstOrDefault(),
+                x.ToLocationId,
+                x.ToLocationId == null ? null : _db.WarehouseLocations.Where(l => l.Id == x.ToLocationId).Select(l => l.LocationCode).FirstOrDefault(),
+                x.ReferenceCode, x.Notes, x.MovementDate)).ToListAsync(ct);
+
+        var receiptIds = inspections.Where(x => x.InboundReceiptId.HasValue)
+            .Select(x => x.InboundReceiptId!.Value).Distinct().ToArray();
+        var receipts = await _db.InboundReceipts.AsNoTracking().Where(x => receiptIds.Contains(x.Id))
+            .OrderBy(x => x.ReceivedAt).Select(x => new InboundReceiptDto(x.Id, x.ReceiptCode,
+                x.ShipmentId, shipment.ShipmentCode, x.ContainerId,
+                _db.Containers.Where(c => c.Id == x.ContainerId).Select(c => c.ContainerNumber).FirstOrDefault() ?? "",
+                x.ReceivedAt, x.ReceivedBy, x.Status, x.Notes)).ToListAsync(ct);
+
+        return new CargoTraceabilityDto(cargo, shipment, bills, receipts, inspections,
+            discrepancies, holds, balances, movements);
+    }
+
     public async Task<IReadOnlyList<CargoDto>> GetCargoAsync(Guid? shipmentId, CancellationToken ct)
     {
         var q = _db.Cargoes.AsNoTracking().AsQueryable();
