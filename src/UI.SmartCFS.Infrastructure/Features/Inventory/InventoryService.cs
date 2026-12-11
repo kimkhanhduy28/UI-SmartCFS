@@ -122,7 +122,10 @@ public sealed class InventoryService : IInventoryService
         {
             source = await _db.InventoryBalances.FirstOrDefaultAsync(
                 x => x.CargoId == r.CargoId && x.LocationId == r.FromLocationId.Value, ct);
-            if (source is null || source.QuantityAvailable < r.Quantity)
+            if (source is null)
+                throw new InvalidOperationException("Không có tồn kho tại vị trí nguồn.");
+            EnsureBalanceInvariant(source);
+            if (source.QuantityAvailable < r.Quantity)
                 throw new InvalidOperationException("Tồn kho khả dụng tại vị trí nguồn không đủ.");
         }
 
@@ -131,6 +134,7 @@ public sealed class InventoryService : IInventoryService
         {
             destination = await _db.InventoryBalances.FirstOrDefaultAsync(
                 x => x.CargoId == r.CargoId && x.LocationId == r.ToLocationId.Value, ct);
+            if (destination is not null) EnsureBalanceInvariant(destination);
         }
 
         if (source is not null)
@@ -227,6 +231,13 @@ public sealed class InventoryService : IInventoryService
             locationSummaries.Sum(x => x.QuantityOnHand),
             locationSummaries.Sum(x => x.QuantityReserved),
             locationSummaries.Sum(x => x.QuantityAvailable), warehouses);
+    }
+
+    private static void EnsureBalanceInvariant(InventoryBalance balance)
+    {
+        if (balance.QuantityOnHand < 0 || balance.QuantityReserved < 0 ||
+            balance.QuantityReserved > balance.QuantityOnHand)
+            throw new InvalidOperationException("Dữ liệu tồn kho không hợp lệ: số lượng giữ chỗ phải nằm trong khoảng từ 0 đến tồn thực tế.");
     }
 
     private static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();

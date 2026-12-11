@@ -347,6 +347,76 @@ public sealed class InventoryWorkflowTests
         await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());
     }
 
+    [Fact]
+    public async Task CountApprovalRejectsPreExistingInvalidReservationInvariant()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<AppDbContext>().UseSqlite(connection).Options;
+        await using var db = new AppDbContext(options);
+        await db.Database.EnsureCreatedAsync();
+
+        var (warehouse, zone, location, shipment, cargo) = CreateWarehouseCargo();
+        var count = new InventoryCount
+        {
+            CountCode = "COUNT-CORRUPT-001", WarehouseId = warehouse.Id,
+            CountDate = DateTime.UtcNow, Status = "Pending"
+        };
+        var balance = new InventoryBalance
+        {
+            CargoId = cargo.Id, LocationId = location.Id,
+            QuantityOnHand = 5, QuantityReserved = 6, Status = "Available"
+        };
+        db.AddRange(warehouse, zone, location, shipment, cargo, count, balance);
+        db.InventoryCountDetails.Add(new InventoryCountDetail
+        {
+            InventoryCountId = count.Id, CargoId = cargo.Id, LocationId = location.Id,
+            SystemQuantity = 5, ActualQuantity = 8
+        });
+        await db.SaveChangesAsync();
+
+        var service = new InventoryCountService(db);
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.ApproveCountAsync(count.Id, null, CancellationToken.None));
+
+        Assert.Equal("Pending", (await db.InventoryCounts.SingleAsync()).Status);
+        var unchanged = await db.InventoryBalances.SingleAsync();
+        Assert.Equal(5m, unchanged.QuantityOnHand);
+        Assert.Equal(6m, unchanged.QuantityReserved);
+        Assert.Empty(await db.InventoryMovements.ToListAsync());
+    }
+
+    [Fact]
+    public async Task InboundMovementCannotSilentlyModifyInvalidDestinationBalance()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<AppDbContext>().UseSqlite(connection).Options;
+        await using var db = new AppDbContext(options);
+        await db.Database.EnsureCreatedAsync();
+
+        var (warehouse, zone, location, shipment, cargo) = CreateWarehouseCargo();
+        var balance = new InventoryBalance
+        {
+            CargoId = cargo.Id, LocationId = location.Id,
+            QuantityOnHand = 5, QuantityReserved = 6, Status = "Available"
+        };
+        db.AddRange(warehouse, zone, location, shipment, cargo, balance);
+        await db.SaveChangesAsync();
+
+        var service = new InventoryService(db);
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.CreateMovementAsync(
+                new CreateInventoryMovementRequest(cargo.Id, null, location.Id,
+                    "IN", 2, "IN-CORRUPT-001", null),
+                null, CancellationToken.None));
+
+        var unchanged = await db.InventoryBalances.SingleAsync();
+        Assert.Equal(5m, unchanged.QuantityOnHand);
+        Assert.Equal(6m, unchanged.QuantityReserved);
+        Assert.Empty(await db.InventoryMovements.ToListAsync());
+    }
+
     private static (Warehouse Warehouse, WarehouseZone Zone, WarehouseLocation Location, Shipment Shipment, Cargo Cargo)
         CreateWarehouseCargo()
     {

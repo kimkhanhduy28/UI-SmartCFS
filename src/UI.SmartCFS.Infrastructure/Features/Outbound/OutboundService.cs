@@ -180,7 +180,10 @@ public sealed class OutboundService : IOutboundService
                         throw new InvalidOperationException("Hàng hóa tại vị trí lấy đang được kiểm kê; chưa thể giải phóng đơn xuất.");
                     var balance = await _db.InventoryBalances.FirstOrDefaultAsync(
                         x => x.CargoId == detail.CargoId && x.LocationId == task.LocationId, ct);
-                    if (balance is null || balance.QuantityOnHand < task.PickedQuantity)
+                    if (balance is null)
+                        throw new InvalidOperationException($"Không tìm thấy tồn kho cho nhiệm vụ {task.TaskCode}.");
+                    EnsureBalanceInvariant(balance);
+                    if (balance.QuantityOnHand < task.PickedQuantity)
                         throw new InvalidOperationException($"Tồn kho tại vị trí lấy hàng không đủ cho nhiệm vụ {task.TaskCode}.");
                     if (balance.QuantityReserved < task.PickedQuantity)
                         throw new InvalidOperationException($"Lượng tồn giữ chỗ không đủ cho nhiệm vụ {task.TaskCode}.");
@@ -237,6 +240,7 @@ public sealed class OutboundService : IOutboundService
             throw new InvalidOperationException("Vị trí hàng hóa đang được kiểm kê, chưa thể tạo nhiệm vụ lấy hàng.");
         var balance = await _db.InventoryBalances.FirstOrDefaultAsync(x => x.CargoId == r.CargoId && x.LocationId == r.LocationId, ct)
             ?? throw new InvalidOperationException("Không có tồn kho tại vị trí được chọn.");
+        EnsureBalanceInvariant(balance);
         if (balance.QuantityAvailable < r.RequestedQuantity) throw new InvalidOperationException("Tồn khả dụng tại vị trí không đủ.");
         if (await _db.CargoHolds.AnyAsync(x => x.CargoId == r.CargoId && x.Status == "Active", ct))
             throw new InvalidOperationException("Hàng hóa đang bị giữ.");
@@ -272,6 +276,7 @@ public sealed class OutboundService : IOutboundService
             throw new InvalidOperationException("Đơn xuất không còn ở trạng thái cho phép hoàn tất lấy hàng.");
         var balance = await _db.InventoryBalances.FirstOrDefaultAsync(x => x.CargoId == task.CargoId && x.LocationId == task.LocationId, ct)
             ?? throw new InvalidOperationException("Không tìm thấy tồn kho đã giữ.");
+        EnsureBalanceInvariant(balance);
         if (balance.QuantityReserved < task.RequestedQuantity || balance.QuantityOnHand < r.PickedQuantity)
             throw new InvalidOperationException("Số lượng tồn kho đã giữ không còn khớp với nhiệm vụ lấy hàng.");
         var unpickedQuantity = task.RequestedQuantity - r.PickedQuantity;
@@ -300,6 +305,7 @@ public sealed class OutboundService : IOutboundService
         var balance = await _db.InventoryBalances.FirstOrDefaultAsync(
             x => x.CargoId == task.CargoId && x.LocationId == task.LocationId, ct)
             ?? throw new InvalidOperationException("Không tìm thấy tồn kho đã giữ.");
+        EnsureBalanceInvariant(balance);
         balance.QuantityReserved -= task.RequestedQuantity;
         if (balance.QuantityReserved < 0)
             throw new InvalidOperationException("Dữ liệu giữ tồn kho không hợp lệ.");
@@ -444,6 +450,13 @@ public sealed class OutboundService : IOutboundService
     private static CargoHandoverDto ToHandoverDto(CargoHandover x) => new(x.Id, x.HandoverCode,
         x.OutboundOrderId, x.RecipientName, x.RecipientPhone, x.VehicleNumber, x.DriverName,
         x.HandoverDate, x.Status, x.HandedOverBy, x.SignatureReference, x.Notes);
+    private static void EnsureBalanceInvariant(InventoryBalance balance)
+    {
+        if (balance.QuantityOnHand < 0 || balance.QuantityReserved < 0 ||
+            balance.QuantityReserved > balance.QuantityOnHand)
+            throw new InvalidOperationException("Dữ liệu tồn kho không hợp lệ: số lượng giữ chỗ phải nằm trong khoảng từ 0 đến tồn thực tế.");
+    }
+
     private static string? Clean(string? x) => string.IsNullOrWhiteSpace(x) ? null : x.Trim();
     private static void Code(string? x) { if (string.IsNullOrWhiteSpace(x) || x.Trim().Length > 50) throw new InvalidOperationException("Mã bắt buộc và tối đa 50 ký tự."); }
 }
