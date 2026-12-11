@@ -218,3 +218,9 @@ User phản ánh nhiều giờ bị tiêu tốn vì mỗi lần bị ngắt quã
 - Khi chỉ cập nhật tài liệu tiến độ/bàn giao, dùng commit message có `[skip ci]` để tránh tạo thêm một vòng full CI chỉ vì ghi nhật ký.
 - Khi source hoặc workflow thay đổi, không dùng skip CI.
 - HEAD hiện tại có thể tiến thêm do commit tài liệu; source SHA cần đối chiếu riêng trong log và CI.
+
+
+### CI #565 – cập nhật bước hiện hành
+- Sau lần ghi chú trước, .NET Build đã hoàn tất và bước **.NET Test đang chạy**.
+- MySQL migration integration vẫn pending.
+- Tiếp quản chỉ cần poll run `48899546344` đến kết quả cuối; không tạo run mới.
