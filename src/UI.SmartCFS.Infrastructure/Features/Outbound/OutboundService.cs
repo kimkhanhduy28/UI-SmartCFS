@@ -277,9 +277,12 @@ public sealed class OutboundService : IOutboundService
     {
         Code(r.HandoverCode);
         if (string.IsNullOrWhiteSpace(r.RecipientName)) throw new InvalidOperationException("Tên người nhận không được để trống.");
+        await using var tx = await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
         var order = await _db.OutboundOrders.FirstOrDefaultAsync(x => x.Id == r.OutboundOrderId, ct)
             ?? throw new InvalidOperationException("Đơn xuất không tồn tại.");
         if (order.Status != "Released") throw new InvalidOperationException("Chỉ bàn giao sau khi đơn đã được giải phóng.");
+        if (await _db.CargoHandovers.AnyAsync(x => x.OutboundOrderId == r.OutboundOrderId, ct))
+            throw new InvalidOperationException("Đơn xuất đã có biên bản bàn giao.");
         if (await _db.CargoHandovers.AnyAsync(x => x.HandoverCode == r.HandoverCode.Trim(), ct))
             throw new InvalidOperationException("Mã bàn giao đã tồn tại.");
         var e = new CargoHandover { HandoverCode = r.HandoverCode.Trim(), OutboundOrderId = r.OutboundOrderId,
@@ -288,6 +291,7 @@ public sealed class OutboundService : IOutboundService
             SignatureReference = Clean(r.SignatureReference), Notes = Clean(r.Notes),
             HandoverDate = DateTime.UtcNow, Status = "Completed", HandedOverBy = userId };
         _db.CargoHandovers.Add(e); await _db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
         return ToHandoverDto(e);
     }
 
