@@ -186,6 +186,8 @@ public sealed class InboundService : IInboundService
         if (string.IsNullOrWhiteSpace(r.Status)) throw new InvalidOperationException("Trạng thái không được để trống.");
         var e = await _db.InboundReceipts.FirstOrDefaultAsync(x => x.Id == id, ct);
         if (e is null) return null;
+        if (e.Status == "Stored")
+            throw new InvalidOperationException("Phiếu nhập đã hoàn tất đưa hàng vào kho, không thể chỉnh sửa.");
         if (!await _db.Shipments.AnyAsync(x => x.Id == r.ShipmentId, ct) ||
             !await _db.Containers.AnyAsync(x => x.Id == r.ContainerId, ct))
             throw new InvalidOperationException("Lô hàng hoặc container không tồn tại.");
@@ -289,6 +291,8 @@ public sealed class InboundService : IInboundService
     {
         var e = await _db.InboundReceipts.FirstOrDefaultAsync(x => x.Id == id, ct);
         if (e is null) return false;
+        if (e.Status == "Stored")
+            throw new InvalidOperationException("Phiếu nhập đã phát sinh tồn kho, không thể xóa.");
         if (await _db.CargoInspections.AnyAsync(x => x.InboundReceiptId == id, ct))
             throw new InvalidOperationException("Phiếu nhập đã có dữ liệu kiểm tra, không thể xóa.");
         _db.InboundReceipts.Remove(e); await _db.SaveChangesAsync(ct); return true;
