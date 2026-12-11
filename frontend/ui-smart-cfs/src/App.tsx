@@ -105,7 +105,7 @@ function Dashboard({ session, onLogout }: { session: UserSession; onLogout: () =
         {selected === 'master' ? <MasterDataPage client={client} /> : selected === 'inbound' ? <InboundPage client={client} /> : selected === 'inventory' ? <InventoryPage client={client} /> : selected === 'dashboard' ? <>
           <div className="welcome"><div><Typography.Title level={2}>Xin chào, {session.fullName || session.username}</Typography.Title><Typography.Text type="secondary">Trung tâm vận hành kho CFS · Theo dõi và điều phối nghiệp vụ</Typography.Text></div><Button type="primary" icon={<SearchOutlined />} onClick={() => void loadModule('inventory')}>Tra cứu tồn kho</Button></div>
           <Row gutter={[16,16]}>
-            <Col xs={24} sm={12} xl={6}><Card><Statistic title="Phân hệ nghiệp vụ" value={8} suffix="/ 8" /></Card></Col>
+            <Col xs={24} sm={12} xl={6}><Card><Statistic title="Phân hệ có màn hình nghiệp vụ riêng" value={3} suffix="/ 10" /></Card></Col>
             <Col xs={24} sm={12} xl={6}><Card><Statistic title="Tình trạng kết nối" value="API" valueStyle={{ color: '#16a34a' }} /></Card></Col>
             <Col xs={24} sm={12} xl={6}><Card><Statistic title="Nền tảng" value=".NET 10" /></Card></Col>
             <Col xs={24} sm={12} xl={6}><Card><Statistic title="Cơ sở dữ liệu" value="MySQL" /></Card></Col>
