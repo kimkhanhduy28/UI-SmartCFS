@@ -100,3 +100,7 @@ Billing now exposes `GET /api/billing/invoices/{invoiceId}` with invoice header,
 ## Inbound container identity protection (2026-12-12)
 
 Container number, type and maximum weight can no longer be changed after an inbound receipt references the container. Seal number, operational status and arrival date remain editable because they can legitimately change during operations. A regression test verifies that attempted identity changes are rejected without altering the stored container and that an operational seal/status update remains allowed. The new test is committed but awaits CI execution.
+
+## Inbound bill-of-lading history protection (2026-12-12)
+
+After an inbound receipt exists for a shipment, the bill of lading's number and shipment association can no longer be changed. Bill-of-lading deletion is also blocked once the shipment has receipts, cargo, service charges, or shipment documents. Regression tests cover attempted identity changes and deletion after receipt creation. These changes are committed and await CI results.
