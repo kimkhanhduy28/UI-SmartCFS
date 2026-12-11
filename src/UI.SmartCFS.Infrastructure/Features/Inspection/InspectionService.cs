@@ -1,3 +1,4 @@
+using System.Data;
 using Microsoft.EntityFrameworkCore;
 using UI.SmartCFS.Application.Features.Inspection.DTOs;
 using UI.SmartCFS.Application.Features.Inspection.Interfaces;
@@ -27,10 +28,11 @@ public sealed class InspectionService : IInspectionService
         if (string.IsNullOrWhiteSpace(r.InspectionType) || string.IsNullOrWhiteSpace(r.Condition) ||
             r.ExpectedQuantity < 0 || r.ActualQuantity < 0)
             throw new InvalidOperationException("Thông tin kiểm tra không hợp lệ.");
-        if (!await _db.Cargoes.AnyAsync(x => x.Id == r.CargoId, ct))
-            throw new InvalidOperationException("Hàng hóa không tồn tại.");
-        if (r.InboundReceiptId.HasValue && !await _db.InboundReceipts.AnyAsync(x => x.Id == r.InboundReceiptId, ct))
-            throw new InvalidOperationException("Phiếu nhập không tồn tại.");
+        var cargo = await _db.Cargoes.FirstOrDefaultAsync(x => x.Id == r.CargoId, ct)
+            ?? throw new InvalidOperationException("Hàng hóa không tồn tại.");
+        if (r.InboundReceiptId.HasValue && !await _db.InboundReceipts.AnyAsync(
+            x => x.Id == r.InboundReceiptId && x.ShipmentId == cargo.ShipmentId, ct))
+            throw new InvalidOperationException("Phiếu nhập không thuộc lô hàng của hàng hóa đang kiểm tra.");
         var code = r.InspectionCode.Trim();
         if (await _db.CargoInspections.AnyAsync(x => x.InspectionCode == code, ct))
             throw new InvalidOperationException("Mã kiểm tra đã tồn tại.");
@@ -78,11 +80,13 @@ public sealed class InspectionService : IInspectionService
     {
         if (string.IsNullOrWhiteSpace(resolutionNotes))
             throw new InvalidOperationException("Cần ghi chú cách xử lý sai lệch.");
+        await using var tx = await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
         var e = await _db.CargoDiscrepancies.FirstOrDefaultAsync(x => x.Id == id, ct);
         if (e is null) return null;
         if (e.Status == "Resolved") throw new InvalidOperationException("Sai lệch đã được xử lý trước đó.");
         e.Status = "Resolved"; e.ResolvedBy = userId; e.ResolvedAt = DateTime.UtcNow;
         e.ResolutionNotes = resolutionNotes.Trim(); await _db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
         return await DiscrepancyDtoAsync(id, ct);
     }
 
@@ -100,6 +104,7 @@ public sealed class InspectionService : IInspectionService
     public async Task<CargoHoldDto> CreateHoldAsync(CreateCargoHoldRequest r, Guid? userId, CancellationToken ct)
     {
         ValidateCode(r.HoldCode);
+        await using var tx = await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
         if (string.IsNullOrWhiteSpace(r.HoldReason)) throw new InvalidOperationException("Lý do giữ hàng không được để trống.");
         if (!await _db.Cargoes.AnyAsync(x => x.Id == r.CargoId, ct))
             throw new InvalidOperationException("Hàng hóa không tồn tại.");
@@ -114,17 +119,20 @@ public sealed class InspectionService : IInspectionService
             CargoDiscrepancyId = r.CargoDiscrepancyId, HoldReason = r.HoldReason.Trim(),
             HeldBy = userId, Notes = Clean(r.Notes) };
         _db.CargoHolds.Add(e); await _db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
         return await HoldDtoAsync(e.Id, ct);
     }
 
     public async Task<CargoHoldDto?> ReleaseHoldAsync(Guid id, ReleaseCargoHoldRequest r, Guid? userId, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(r.ReleaseNotes)) throw new InvalidOperationException("Cần ghi chú lý do giải phóng hàng.");
+        await using var tx = await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
         var e = await _db.CargoHolds.FirstOrDefaultAsync(x => x.Id == id, ct);
         if (e is null) return null;
         if (e.Status != "Active") throw new InvalidOperationException("Lệnh giữ hàng không còn hiệu lực.");
         e.Status = "Released"; e.ReleasedBy = userId; e.ReleasedAt = DateTime.UtcNow;
         e.ReleaseNotes = r.ReleaseNotes.Trim(); await _db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
         return await HoldDtoAsync(id, ct);
     }
 
