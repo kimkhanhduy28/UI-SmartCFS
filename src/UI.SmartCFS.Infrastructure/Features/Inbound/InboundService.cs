@@ -188,6 +188,8 @@ public sealed class InboundService : IInboundService
         if (e is null) return null;
         if (e.Status == "Stored")
             throw new InvalidOperationException("Phiếu nhập đã hoàn tất đưa hàng vào kho, không thể chỉnh sửa.");
+        if (!string.Equals(r.Status, e.Status, StringComparison.Ordinal))
+            throw new InvalidOperationException("Không được tự thay đổi trạng thái phiếu nhập. Chỉ nghiệp vụ đưa hàng vào kho mới được chuyển trạng thái sang Stored.");
         if (!await _db.Shipments.AnyAsync(x => x.Id == r.ShipmentId, ct) ||
             !await _db.Containers.AnyAsync(x => x.Id == r.ContainerId, ct))
             throw new InvalidOperationException("Lô hàng hoặc container không tồn tại.");
@@ -195,7 +197,7 @@ public sealed class InboundService : IInboundService
         if (await _db.InboundReceipts.AnyAsync(x => x.Id != id && x.ReceiptCode == code, ct))
             throw new InvalidOperationException("Mã phiếu nhập đã tồn tại.");
         e.ReceiptCode = code; e.ShipmentId = r.ShipmentId; e.ContainerId = r.ContainerId;
-        e.ReceivedAt = r.ReceivedAt; e.Status = r.Status.Trim(); e.Notes = Clean(r.Notes);
+        e.ReceivedAt = r.ReceivedAt; e.Notes = Clean(r.Notes);
         await _db.SaveChangesAsync(ct); return await ReceiptDtoAsync(id, ct);
     }
 
