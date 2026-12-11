@@ -30,6 +30,7 @@ export default function InventoryPage({ client }: { client: AxiosInstance }) {
   const [movementForm] = Form.useForm<MovementValues>()
   const [countForm] = Form.useForm<CountValues>()
   const movementType = Form.useWatch('movementType', movementForm)
+  const countWarehouseId = Form.useWatch('warehouseId', countForm)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -71,6 +72,12 @@ export default function InventoryPage({ client }: { client: AxiosInstance }) {
     label: String(x.warehouseCode) + ' – ' + String(x.warehouseName),
     value: String(x.id),
   })), [warehouses])
+  const countLocationOptions = useMemo(() => {
+    const selectedWarehouse = warehouses.find(x => String(x.id) === String(countWarehouseId))
+    return locations
+      .filter(x => !selectedWarehouse || x.warehouseCode === selectedWarehouse.warehouseCode)
+      .map(x => ({ label: [x.warehouseCode, x.zoneCode, x.locationCode].filter(Boolean).join(' / ') || String(x.id), value: String(x.id) }))
+  }, [countWarehouseId, locations, warehouses])
 
   const submitMovement = async () => {
     try {
@@ -232,7 +239,7 @@ export default function InventoryPage({ client }: { client: AxiosInstance }) {
           <Col xs={24} md={12}><Form.Item name="countCode" label="Mã phiếu kiểm kê" rules={[{ required: true, message: 'Nhập mã phiếu' }]}><Input maxLength={50} /></Form.Item></Col>
           <Col xs={24} md={12}><Form.Item name="warehouseId" label="Kho" rules={[{ required: true, message: 'Chọn kho' }]}><Select showSearch optionFilterProp="label" options={warehouseOptions} /></Form.Item></Col>
           <Col xs={24} md={12}><Form.Item name="countDate" label="Ngày kiểm kê" rules={[{ required: true }]}><DatePicker showTime style={{ width: '100%' }} format="DD/MM/YYYY HH:mm" /></Form.Item></Col>
-          <Col xs={24} md={12}><Form.Item name="locationId" label="Giới hạn vị trí (không bắt buộc)"><Select allowClear showSearch optionFilterProp="label" options={locationOptions} /></Form.Item></Col>
+          <Col xs={24} md={12}><Form.Item name="locationId" label="Giới hạn vị trí (không bắt buộc)"><Select allowClear showSearch optionFilterProp="label" options={countLocationOptions} /></Form.Item></Col>
         </Row>
         <Form.Item name="notes" label="Ghi chú"><Input.TextArea rows={2} /></Form.Item>
         <Typography.Text strong>Các mặt hàng kiểm kê</Typography.Text>
@@ -241,7 +248,7 @@ export default function InventoryPage({ client }: { client: AxiosInstance }) {
             {fields.map(({ key, name, ...rest }) => <Card size="small" key={key} style={{ marginBottom: 8 }} extra={<Button danger type="link" onClick={() => remove(name)}>Xóa dòng</Button>}>
               <Row gutter={8}>
                 <Col xs={24} md={10}><Form.Item {...rest} name={[name, 'cargoId']} label="Hàng hóa" rules={[{ required: true }]}><Select showSearch optionFilterProp="label" options={cargoOptions} /></Form.Item></Col>
-                <Col xs={24} md={8}><Form.Item {...rest} name={[name, 'locationId']} label="Vị trí" rules={[{ required: true }]}><Select showSearch optionFilterProp="label" options={locationOptions} /></Form.Item></Col>
+                <Col xs={24} md={8}><Form.Item {...rest} name={[name, 'locationId']} label="Vị trí" rules={[{ required: true }]}><Select showSearch optionFilterProp="label" options={countLocationOptions} /></Form.Item></Col>
                 <Col xs={24} md={6}><Form.Item {...rest} name={[name, 'actualQuantity']} label="Thực tế" rules={[{ required: true }]}><InputNumber min={0} precision={3} style={{ width: '100%' }} /></Form.Item></Col>
                 <Col span={24}><Form.Item {...rest} name={[name, 'notes']} label="Ghi chú"><Input /></Form.Item></Col>
               </Row>
