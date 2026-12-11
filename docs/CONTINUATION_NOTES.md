@@ -9,8 +9,8 @@
 - PR: [#3 – feat(document-ai): integrate AI OCR for cargo documents](https://github.com/kimkhanhduy28/UI-SmartCFS/pull/3)
 - PR #3 vẫn **Open + Draft**, chưa merge. Không merge hoặc đổi trạng thái Draft nếu chưa có yêu cầu rõ ràng.
 - Base branch: `main`
-- HEAD ghi nhận lần cập nhật này: `3b3a07a02882fdfe45c5e8c6b6210ebe6989c8ff`
-- PR có 77 commits, 31 changed files tại lần kiểm tra gần nhất.
+- HEAD ghi nhận lần cập nhật này: `5a6d2b781407bc7dc4aaab9b3556b395955eea57`
+- PR có 101 commits, 36 changed files tại lần kiểm tra gần nhất.
 
 ## 2. Công việc vừa hoàn thành
 
@@ -31,7 +31,7 @@
 - Receipt được liên kết thông qua `CargoInspection.InboundReceiptId`. Không suy luận cargo thuộc mọi receipt của shipment; điều này tránh hiển thị receipt sai khi shipment được chia thành nhiều phiếu.
 - Đã tạo giao diện `frontend/ui-smart-cfs/src/modules/inbound/CargoTraceabilityPanel.tsx`.
 - Đã thêm mục menu **Truy vết cargo** vào `frontend/ui-smart-cfs/src/App.tsx`.
-- Đã bổ sung test `CargoTraceabilityReturnsOnlyLinkedReceiptsAndChronologicalHistory` trong `InboundWorkflowTests.cs`: cargo có hai receipt được liên kết qua inspection, B/L, container, discrepancy, hold đã release, movement theo thời gian và cargo không tồn tại. Commit test: `3b3a07a`. CI riêng cho test mới cần xác nhận.
+- Đã bổ sung test `CargoTraceabilityReturnsOnlyLinkedReceiptsAndChronologicalHistory` trong `InboundWorkflowTests.cs`: cargo có hai receipt được liên kết qua inspection, B/L, container, discrepancy, hold đã release, movement theo thời gian và cargo không tồn tại. Commit test: `3b3a07a`. CI #481 (run `48897039134`) xác nhận frontend, .NET build/test và MySQL migration integration SUCCESS.
 - Các commit gần nhất:
   - `cfe5713` – API traceability service/controller/contract/DTO (các thay đổi được ghi thành các commit tuần tự trên branch).
   - `5ebeb8a` – giao diện tra cứu cargo.
@@ -57,10 +57,47 @@
 - CI #477: https://github.com/kimkhanhduy28/UI-SmartCFS/actions/runs/48896630581
 - CI #478: https://github.com/kimkhanhduy28/UI-SmartCFS/actions/runs/48896636462
 - Cả hai run trên commit `50c0bc7` đều SUCCESS: React build, .NET restore/build/test và MySQL migration integration.
-- Test traceability mới được thêm ở commit `3b3a07a`, **chưa có kết quả CI riêng** tại thời điểm cập nhật ghi chú. Cần kiểm tra CI theo HEAD mới nhất.
-- Không tuyên bố đã chạy test local; chỉ báo kết quả được GitHub Actions xác nhận.
 
-## 4. Các điểm kỹ thuật cần lưu ý khi tiếp tục
+### CI #481 – traceability regression
+- Run: https://github.com/kimkhanhduy28/UI-SmartCFS/actions/runs/48897039134
+- Frontend, .NET Restore/Build/Test và MySQL migration integration đều SUCCESS. Test traceability bổ sung đã được kiểm tra trong .NET Test của run này.
+
+### CI #488 – Python OCR helper baseline
+- Run: https://github.com/kimkhanhduy28/UI-SmartCFS/actions/runs/48897251059
+- Frontend, .NET build/test/MySQL migration integration và Python OCR helper job đều SUCCESS trên commit trước khi bổ sung OpenAI provider. Không dùng run này để khẳng định provider OpenAI đã được kiểm thử.
+
+### CI #510 / #512 – OpenAI-ready OCR pipeline
+- CI #510: https://github.com/kimkhanhduy28/UI-SmartCFS/actions/runs/48897634479
+- CI #512: https://github.com/kimkhanhduy28/UI-SmartCFS/actions/runs/48897643725
+- Hai run được tạo khi cập nhật pipeline OCR và job Python. Tại lần ghi chú này, #512 đang chạy; cần poll tất cả ba job React, Python OCR, .NET/MySQL và xác định commit được kiểm tra.
+- Test mới nhất ở HEAD `5a6d2b7` thêm kiểm tra strict JSON Schema; cần bảo đảm CI chạy đúng HEAD sau commit này.
+- Không có API key trong CI; OpenAI call thật chưa chạy. CI chỉ kiểm tra schema/provider code, fallback và frontend/backend.
+
+## 4. Kiến trúc AI/OCR đã triển khai tiếp
+
+Mục tiêu hiện tại: OCR chứng từ CFS/LCL theo pipeline kết hợp, không chỉ OCR chữ:
+1. PaddleOCR đọc PDF/ảnh và tạo văn bản OCR thô.
+2. Rule-based extractor là fallback deterministic.
+3. Nếu Python service có biến môi trường `OPENAI_API_KEY`, provider OpenAI phân loại chứng từ và trích xuất dữ liệu có cấu trúc.
+4. Structured response bị giới hạn bằng strict JSON Schema và validate bằng Pydantic trước khi trả về .NET.
+5. UI hiển thị provider, model, cảnh báo fallback và confidence theo từng trường nếu provider cung cấp.
+6. Human review luôn bắt buộc; AI không được tự tạo Shipment/Cargo/Receipt hoặc cộng tồn kho.
+
+Files:
+- `ai-services/document-ocr/ocr_ai.py`: provider OpenAI tùy chọn; không cần key để chạy local rule fallback.
+- `ai-services/document-ocr/ocr_schema.py`: Pydantic schema cho document type, extracted fields, confidence và response.
+- `ai-services/document-ocr/app.py`: kết hợp OCR engine, rule fallback và OpenAI provider.
+- `ai-services/document-ocr/tests/test_ocr_helpers.py`: unit tests cho document classification, fields, null handling, response schema, fallback và strict OpenAI JSON schema.
+- `frontend/ui-smart-cfs/src/modules/documents/DocumentOcrPanel.tsx`: hiển thị provider/model, warnings và field confidence.
+
+Cấu hình sau này trên máy chủ Python (không đưa key vào Git, React hoặc appsettings):
+- `OPENAI_API_KEY`: secret environment variable.
+- `OPENAI_MODEL`: tùy chọn, mặc định hiện tại `gpt-4.1-mini`.
+- Khi thiếu key: không gọi OpenAI, dùng rule-based extraction.
+- Khi OpenAI lỗi: vẫn trả OCR text + rule extraction, kèm warning; không làm mất dữ liệu OCR.
+
+Chưa xác nhận OpenAI API call thật vì chưa có key trong môi trường CI. Chưa kiểm thử bằng bộ chứng từ CFS/LCL thực tế; confidence AI chưa được calibration trên dữ liệu gán nhãn. Cần lưu ý model confidence là ước lượng, không phải xác suất đã được hiệu chuẩn.
+## 5. Các điểm kỹ thuật cần lưu ý khi tiếp tục
 
 - `Cargo` chỉ có `ShipmentId`, không có `ReceiptId`. Quan hệ cargo–receipt hiện được xác định bởi `CargoInspection.InboundReceiptId`.
 - Một shipment có thể có nhiều receipt. Tuyệt đối không hiển thị tất cả cargo của shipment vào từng receipt nếu không có liên kết nghiệp vụ.
@@ -69,9 +106,9 @@
 - Cần rà soát test mới có bao phủ trường hợp cargo nhiều receipt, nhiều inspection, không có receipt inspection, hold đã release và nhiều movement không.
 - PR mergeable status từng báo false ngay sau commit; cần fetch PR info lại sau CI để xác nhận trạng thái thực tế. Không can thiệp merge.
 
-## 5. Kế hoạch tiếp theo – ưu tiên theo thứ tự
+## 6. Kế hoạch tiếp theo – ưu tiên theo thứ tự
 
-1. **Xác nhận CI cho HEAD mới nhất `3b3a07a`**, đặc biệt test traceability mới. Sửa mọi lỗi compile/test/integration.
+1. **Xác nhận CI #510/#512 trên HEAD mới nhất `5a6d2b7`**, đặc biệt strict OpenAI schema test và job Python OCR. Sửa mọi lỗi compile/test/integration.
 2. Kiểm tra API traceability và UI thực tế; bổ sung tests cho cargo chưa inspection, receipt không tồn tại, inventory balance/location và các quan hệ null.
 3. Hoàn thiện inbound: đối chiếu cargo dự kiến theo từng receipt. Hiện cargo không có ReceiptId trực tiếp, nên nếu nghiệp vụ yêu cầu biết cargo được phân bổ vào receipt trước khi inspection thì cần thiết kế quan hệ phân bổ rõ ràng, không suy luận từ shipment.
 4. Tiếp tục các gói còn lại:
@@ -81,16 +118,16 @@
    - Nghiệm thu: multi-user, security, seed/sample data, deployment config, end-to-end.
 5. Cập nhật tài liệu tiến độ và file ghi chú này sau mỗi nhóm công việc có thay đổi quan trọng.
 
-## 6. Cách tiếp tục trong cuộc hội thoại mới
+## 7. Cách tiếp tục trong cuộc hội thoại mới
 
 Đọc file này trước, sau đó:
 1. Kiểm tra PR #3 và branch `feature/document-ai-ocr` để lấy HEAD thực tế (không mặc định HEAD trong ghi chú vẫn mới nhất).
-2. Kiểm tra CI #477, #478 và các run mới hơn; xác nhận test ở commit `3b3a07a`.
+2. Kiểm tra CI #481, #488, #510, #512 và các run mới hơn; xác nhận test Python và OpenAI schema trên HEAD.
 3. Tiếp tục từ mục **Kế hoạch tiếp theo**, ưu tiên xác nhận CI và kiểm thử traceability.
 4. Mọi thay đổi phải commit lên branch hiện tại, không merge PR.
 5. Sau khi làm xong một nhóm việc, cập nhật file này với commit SHA, test/CI run ID và phần việc còn lại.
 
-## 7. Phạm vi dự án đã thống nhất
+## 8. Phạm vi dự án đã thống nhất
 
 Các gói công việc chính cần hoàn thành:
 1. Inbound: nhập từng phần, nhiều lần putaway, thiếu/thừa, đối chiếu receipt.
