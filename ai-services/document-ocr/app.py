@@ -11,6 +11,7 @@ from PIL import Image
 from paddleocr import PaddleOCR
 
 from ocr_helpers import detect_type, extract_fields
+from ocr_schema import OcrResponse
 
 app = FastAPI(title="U&I Smart CFS Document OCR", version="1.0.0")
 ocr_engine: PaddleOCR | None = None
@@ -45,7 +46,7 @@ def health() -> dict[str, str]:
     return {"status": "healthy", "service": "document-ocr"}
 
 
-@app.post("/ocr")
+@app.post("/ocr", response_model=OcrResponse)
 async def recognize(file: UploadFile = File(...)) -> dict[str, Any]:
     name = Path(file.filename or "document").name
     extension = Path(name).suffix.lower()
