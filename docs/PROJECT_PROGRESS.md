@@ -2,7 +2,7 @@
 
 > Updated: 2026-12-11  
 > Branch: `feature/identity-auth`  
-> Overall source-code progress estimate: **38%** (not an acceptance or production-readiness score).
+> Overall source-code progress estimate: **42%** (not an acceptance or production-readiness score).
 
 ## How the percentage is estimated
 
@@ -16,7 +16,7 @@ The estimate is a planning indicator based on visible implementation breadth. A 
 | Inbound | Shipment/container/BOL/receipt/cargo screens; receipt putaway API added | Verify DTO mapping, transactional putaway and duplicate prevention |
 | Inventory | Balance/movement UI and count workflow UI present | Verify movement DTOs, count approval and stock invariants |
 | Inspection | Backend foundation present; frontend workflow page connected, integration tests pending | Inspection/discrepancy/hold end-to-end flow |
-| Outbound | Backend foundation present; frontend workflow incomplete | Reserve, pick, inspect, release and handover flow |
+| Outbound | Backend workflow and frontend order, picking, inspection, release-check and handover screens connected | Verify full reservation-to-handover flow, stock invariants and integration tests |
 | Documents | Backend metadata foundation present; frontend workflow incomplete | Upload/storage, verification and version lifecycle |
 | Billing | Backend foundation present; frontend workflow incomplete | Rate calculation, invoice and payment reconciliation |
 | AI | Request/result/alert lifecycle foundation; no inference integration | Model/provider integration and evaluation |
