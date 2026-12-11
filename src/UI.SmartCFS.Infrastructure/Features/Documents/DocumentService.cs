@@ -73,6 +73,8 @@ public sealed class DocumentService : IDocumentService
         Code(r.VerificationCode);
         var doc = await _db.CargoDocuments.FirstOrDefaultAsync(x => x.Id == id, ct)
             ?? throw new InvalidOperationException("Chứng từ không tồn tại.");
+        if (doc.Status != "Pending")
+            throw new InvalidOperationException("Chỉ được xác minh chứng từ đang ở trạng thái chờ xác minh.");
         if (await _db.DocumentVerifications.AnyAsync(x => x.VerificationCode == r.VerificationCode.Trim(), ct))
             throw new InvalidOperationException("Mã xác minh đã tồn tại.");
         if (!r.IsValid && string.IsNullOrWhiteSpace(r.RejectionReason))
@@ -100,12 +102,15 @@ public sealed class DocumentService : IDocumentService
             throw new InvalidOperationException("Tên tệp và đường dẫn tệp là bắt buộc.");
         if (r.FileSize < 0) throw new InvalidOperationException("Kích thước tệp không hợp lệ.");
         await using var tx = await _db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, ct);
-        if (!await _db.CargoDocuments.AnyAsync(x => x.Id == documentId, ct)) throw new InvalidOperationException("Chứng từ không tồn tại.");
+        var document = await _db.CargoDocuments.FirstOrDefaultAsync(x => x.Id == documentId, ct)
+            ?? throw new InvalidOperationException("Chứng từ không tồn tại.");
         var number = (await _db.DocumentVersions.Where(x => x.CargoDocumentId == documentId).Select(x => (int?)x.VersionNumber).MaxAsync(ct) ?? 0) + 1;
         var e = new DocumentVersion { CargoDocumentId = documentId, VersionNumber = number,
             FileName = r.FileName.Trim(), FilePath = r.FilePath.Trim(), FileSize = r.FileSize,
             FileType = Clean(r.FileType), ChangeDescription = Clean(r.ChangeDescription), UploadedBy = userId };
-        _db.DocumentVersions.Add(e); await _db.SaveChangesAsync(ct);
+        _db.DocumentVersions.Add(e);
+        document.Status = "Pending";
+        await _db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
         return ToDto(e);
     }
