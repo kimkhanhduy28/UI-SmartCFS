@@ -85,7 +85,7 @@ public sealed class OutboundService : IOutboundService
             {
                 var qty = detail.ApprovedQuantity;
                 var remaining = qty;
-                var balances = await _db.InventoryBalances.Where(x => x.CargoId == detail.CargoId && x.QuantityAvailable > 0)
+                var balances = await _db.InventoryBalances.Where(x => x.CargoId == detail.CargoId && (x.QuantityOnHand - x.QuantityReserved) > 0)
                     .OrderBy(x => x.CreatedAt).ToListAsync(ct);
                 if (balances.Sum(x => x.QuantityAvailable) < qty)
                     throw new InvalidOperationException($"Tồn khả dụng không đủ cho hàng hóa {detail.CargoId}.");
