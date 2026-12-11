@@ -637,6 +637,7 @@ public class AppDbContext : DbContext
         // A service charge can be billed on only one invoice.
         modelBuilder.Entity<InvoiceDetail>()
             .HasIndex(x => x.ServiceChargeId)
+            .HasDatabaseName("UX_InvoiceDetails_ServiceChargeId")
             .IsUnique();
 
         // Documents - Unique indexes

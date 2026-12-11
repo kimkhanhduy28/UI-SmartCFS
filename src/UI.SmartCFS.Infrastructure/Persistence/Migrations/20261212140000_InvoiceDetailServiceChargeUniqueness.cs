@@ -13,7 +13,7 @@ public partial class InvoiceDetailServiceChargeUniqueness : Migration
     protected override void Up(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.CreateIndex(
-            name: "IX_InvoiceDetails_ServiceChargeId",
+            name: "UX_InvoiceDetails_ServiceChargeId",
             table: "InvoiceDetails",
             column: "ServiceChargeId",
             unique: true);
