@@ -202,32 +202,52 @@ public sealed class InboundService : IInboundService
             .OrderBy(x => x.CargoCode).ToListAsync(ct);
         var inspections = await _db.CargoInspections.AsNoTracking()
             .Where(x => x.InboundReceiptId == id).ToListAsync(ct);
+        var inspectionIds = inspections.Select(x => x.Id).ToArray();
+        var discrepancies = inspectionIds.Length == 0
+            ? new List<(Guid InspectionId, string Status, string Code, DateTime CreatedAt)>()
+            : (await _db.CargoDiscrepancies.AsNoTracking()
+                .Where(x => inspectionIds.Contains(x.CargoInspectionId))
+                .OrderByDescending(x => x.CreatedAt)
+                .Select(x => new { x.CargoInspectionId, x.Status, x.DiscrepancyCode, x.CreatedAt })
+                .ToListAsync(ct))
+                .Select(x => (x.CargoInspectionId, x.Status, x.DiscrepancyCode, x.CreatedAt)).ToList();
+
         var movements = await _db.InventoryMovements.AsNoTracking()
             .Where(x => x.ReferenceCode == receipt.ReceiptCode && x.MovementType == "IN")
             .GroupBy(x => x.CargoId)
             .Select(g => new { CargoId = g.Key, Quantity = g.Sum(x => x.Quantity) })
             .ToDictionaryAsync(x => x.CargoId, x => x.Quantity, ct);
+
         var lines = new List<InboundReceiptReconciliationLineDto>(cargoItems.Count);
         foreach (var cargo in cargoItems)
         {
-            var latest = inspections.Where(x => x.CargoId == cargo.Id)
+            var cargoInspections = inspections.Where(x => x.CargoId == cargo.Id).ToList();
+            var latest = cargoInspections
                 .OrderByDescending(x => x.InspectedAt ?? x.CreatedAt)
                 .ThenByDescending(x => x.CreatedAt).FirstOrDefault();
             var putaway = movements.GetValueOrDefault(cargo.Id);
-            var discrepancy = latest is null ? null : await _db.CargoDiscrepancies.AsNoTracking()
-                .Where(x => x.CargoInspectionId == latest.Id)
-                .OrderByDescending(x => x.CreatedAt)
-                .Select(x => new { x.Status, x.DiscrepancyCode })
-                .FirstOrDefaultAsync(ct);
-            var variance = latest is null ? (decimal?)null : latest.ActualQuantity - latest.ExpectedQuantity;
+            var cargoInspectionIds = cargoInspections.Select(x => x.Id).ToHashSet();
+            var discrepancy = discrepancies
+                .Where(x => cargoInspectionIds.Contains(x.InspectionId))
+                .OrderBy(x => string.Equals(x.Status, "Resolved", StringComparison.OrdinalIgnoreCase) ? 1 : 0)
+                .ThenByDescending(x => x.CreatedAt)
+                .FirstOrDefault();
+
+            var variance = latest is null || latest.Status != "Completed"
+                ? (decimal?)null
+                : latest.ActualQuantity - cargo.Quantity;
             var status = latest is null ? "NotInspected" :
                 latest.Status != "Completed" ? "PendingInspection" :
                 variance < 0 ? "Shortage" : variance > 0 ? "Excess" : "Matched";
-            var remaining = latest is null ? 0m : Math.Max(0m, latest.ActualQuantity - putaway);
+            var remaining = latest is null || latest.Status != "Completed"
+                ? 0m
+                : Math.Max(0m, latest.ActualQuantity - putaway);
+
             lines.Add(new InboundReceiptReconciliationLineDto(cargo.Id, cargo.CargoCode, cargo.CargoName,
                 cargo.Quantity, latest?.ExpectedQuantity, latest?.ActualQuantity, putaway, remaining,
-                variance, status, discrepancy?.Status, discrepancy?.DiscrepancyCode));
+                variance, status, discrepancy.Status, discrepancy.Code));
         }
+
         return new InboundReceiptReconciliationDto(receipt.Id, receipt.ReceiptCode, receipt.Status,
             DateTime.UtcNow, lines);
     }
