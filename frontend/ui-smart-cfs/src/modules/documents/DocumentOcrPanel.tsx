@@ -11,6 +11,7 @@ type OcrResult = {
   pageCount: number
   extractedFields: Record<string, string | string[] | null>
   fullText: string
+  fullTextTruncated?: boolean
   reviewRequired: boolean
   engine: string
   extractionProvider?: 'rules' | 'openai'
@@ -151,6 +152,7 @@ export default function DocumentOcrPanel({ client, selectedDocumentId }: { clien
         <Descriptions.Item label="Loại chứng từ"><Tag color="blue">{result.documentType}</Tag></Descriptions.Item>
         <Descriptions.Item label="Độ tin cậy phân loại">{Math.round(result.documentTypeConfidence * 100)}%</Descriptions.Item>
         <Descriptions.Item label="Số trang">{result.pageCount}</Descriptions.Item>
+        {result.fullTextTruncated && <Descriptions.Item label="Giới hạn văn bản">Đã cắt ở 50.000 ký tự</Descriptions.Item>}
         <Descriptions.Item label="Bộ trích xuất">{result.extractionProvider === 'openai' ? `OpenAI · ${result.extractionModel ?? 'model'}` : 'Quy tắc dự phòng'}</Descriptions.Item>
         {Object.entries(result.extractedFields).map(([key, value]) => <Descriptions.Item key={key} label={result.confidenceByField?.[key] != null ? `${key} · ${Math.round((result.confidenceByField[key] ?? 0) * 100)}%` : key}>
           {selectedDocumentId
