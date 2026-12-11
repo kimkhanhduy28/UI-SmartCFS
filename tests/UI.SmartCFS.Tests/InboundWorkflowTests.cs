@@ -156,14 +156,31 @@ public sealed class InboundWorkflowTests
         var stored = await service.PutawayReceiptAsync(receipt.Id, valid, null, CancellationToken.None);
 
         Assert.NotNull(stored);
-        Assert.Equal("Stored", stored.Status);
+        Assert.Equal("Partial", stored.Status);
         Assert.Equal(5m, (await db.InventoryBalances.SingleAsync()).QuantityOnHand);
         Assert.Equal(1, await db.InventoryMovements.CountAsync(x => x.MovementType == "IN"));
 
+        var secondLocation = new WarehouseLocation
+        {
+            ZoneId = zone.Id, LocationCode = "A-02", MaxWeight = 5, MaxVolume = 10
+        };
+        db.WarehouseLocations.Add(secondLocation);
+        await db.SaveChangesAsync();
+        var remaining = await service.PutawayReceiptAsync(receipt.Id,
+            new PutawayInboundReceiptRequest(new[]
+            {
+                new InboundPutawayLineRequest(cargo.Id, secondLocation.Id, 5, "remaining quantity")
+            }), null, CancellationToken.None);
+
+        Assert.NotNull(remaining);
+        Assert.Equal("Stored", remaining.Status);
+        Assert.Equal(10m, await db.InventoryBalances.SumAsync(x => x.QuantityOnHand));
+        Assert.Equal(2, await db.InventoryMovements.CountAsync(x => x.MovementType == "IN"));
+
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
             service.PutawayReceiptAsync(receipt.Id, valid, null, CancellationToken.None));
-        Assert.Equal(5m, (await db.InventoryBalances.SingleAsync()).QuantityOnHand);
-        Assert.Equal(1, await db.InventoryMovements.CountAsync(x => x.MovementType == "IN"));
+        Assert.Equal(10m, await db.InventoryBalances.SumAsync(x => x.QuantityOnHand));
+        Assert.Equal(2, await db.InventoryMovements.CountAsync(x => x.MovementType == "IN"));
     }
 
 
