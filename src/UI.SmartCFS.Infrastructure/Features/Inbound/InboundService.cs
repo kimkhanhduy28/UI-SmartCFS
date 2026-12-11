@@ -199,6 +199,7 @@ public sealed class InboundService : IInboundService
 
     public async Task<InboundReceiptDto?> PutawayReceiptAsync(Guid id, PutawayInboundReceiptRequest request, Guid? userId, CancellationToken ct)
     {
+        await using var tx = await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
         var receipt = await _db.InboundReceipts.FirstOrDefaultAsync(x => x.Id == id, ct);
         if (receipt is null) return null;
         if (receipt.Status == "Stored")
@@ -210,7 +211,6 @@ public sealed class InboundService : IInboundService
         if (request.Lines.GroupBy(x => new { x.CargoId, x.LocationId }).Any(g => g.Count() > 1))
             throw new InvalidOperationException("Không được trùng hàng hóa và vị trí trong cùng phiếu.");
         
-        await using var tx = await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
         foreach (var line in request.Lines)
         {
             var cargo = await _db.Cargoes.FirstOrDefaultAsync(x => x.Id == line.CargoId && x.ShipmentId == receipt.ShipmentId, ct)
