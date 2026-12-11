@@ -354,3 +354,15 @@ After an inbound receipt exists for a shipment, the bill of lading's number and 
 - PR #3 vẫn Open + Draft, merged=false; không merge hoặc bỏ Draft. HEAD cần lấy lại khi tiếp tục, vì docs checkpoint có thể tạo commit mới.
 - Bước tiếp theo: bổ sung test controller/integration cho review/reconciliation/draft với dữ liệu SQLite hoặc MySQL test fixture hiện có; kiểm tra AIRequest/AIResult history mapping và failure/timeout mapping. Không chạy lại 26 Python hoặc React build nếu không đổi các module đó.
 - Quy tắc bàn giao: sau mỗi 2–3 bước có ý nghĩa và trước khi dừng, cập nhật đồng thời hai file tiến độ.
+
+
+## Checkpoint – thêm controller workflow tests cho OCR (12/12/2026 UTC+7)
+
+- Đã thêm `tests/UI.SmartCFS.Tests/DocumentOcrWorkflowTests.cs` để kiểm tra trực tiếp controller với SQLite in-memory và stub document service/storage.
+- 3 scenario mới: (1) review lưu containerNumbers dạng JSON array và history trả request Completed + AIResult Reviewed; (2) reconciliation bị chặn trước review, sau review đọc đúng danh sách container; (3) inbound draft tạo phiếu Pending, retry idempotent chỉ có một receipt và không phát sinh InventoryBalance/InventoryMovement.
+- Commits: file test `035125f641eb292ea40204eaa8b36ddc8f8070b0`; bổ sung using JsonNode `7ef55fd15c4a6a3c96f2355f6525135a9a58c5b2`.
+- CI #579 / run `48901004316` đã trigger trên source SHA `7ef55fd15c4a6a3c96f2355f6525135a9a58c5b2`. Lần poll đầu: Python OCR PASS; React đang Build; .NET đang Initialize containers. Chưa có kết luận cho .NET Build/Test hoặc frontend.
+- CI #575 trên source trước đó đã PASS: Python 26, .NET 89, MySQL integration 3; React production build PASS. Không dùng #575 để xác nhận test mới.
+- Bước tiếp theo: theo dõi riêng run #579; nếu compile/test fail, lấy log lỗi cụ thể rồi sửa. Không chạy lại Python nếu source Python không đổi.
+- PR #3 vẫn Open + Draft, merged=false; không merge hoặc bỏ Draft.
+- Checkpoint tiếp theo sau khi có kết quả cuối CI #579 hoặc sau 2–3 bước công việc có ý nghĩa; luôn cập nhật cả hai file trước khi dừng.
