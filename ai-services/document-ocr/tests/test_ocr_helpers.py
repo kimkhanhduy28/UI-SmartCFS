@@ -5,7 +5,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from ocr_helpers import detect_type, extract_fields, first
-from ocr_schema import ExtractedFields, OcrResponse
+from ocr_schema import AIExtraction, ExtractedFields, OcrResponse
+from ocr_ai import openai_is_configured, local_extraction
 
 
 class OcrHelperTests(unittest.TestCase):
@@ -106,6 +107,45 @@ MEASUREMENT: 12.5 CBM
     def test_extracted_fields_schema_rejects_non_string_container_values(self):
         with self.assertRaises(Exception):
             ExtractedFields.model_validate({"containerNumbers": [1234567]})
+
+
+    def test_ai_extraction_schema_accepts_confidence_and_nullable_fields(self):
+        extraction = AIExtraction.model_validate({
+            "documentType": "BillOfLading",
+            "documentTypeConfidence": 0.91,
+            "extractedFields": {
+                "billOfLadingNumber": "BL-001",
+                "containerNumbers": ["ABCD1234567"],
+                "shipper": None,
+                "consignee": "Importer Ltd",
+                "packageCount": None,
+                "grossWeight": "2,000 KGS",
+                "netWeight": None,
+                "volume": None,
+            },
+            "confidenceByField": {"billOfLadingNumber": 0.98, "consignee": 0.82},
+        })
+        self.assertEqual("BL-001", extraction.extractedFields.billOfLadingNumber)
+        self.assertEqual(0.98, extraction.confidenceByField["billOfLadingNumber"])
+
+    def test_local_fallback_is_available_without_openai_key(self):
+        extraction = local_extraction(
+            "Unknown", 0.0,
+            {"billOfLadingNumber": None, "containerNumbers": [], "shipper": None,
+             "consignee": None, "packageCount": None, "grossWeight": None,
+             "netWeight": None, "volume": None},
+        )
+        self.assertEqual("Unknown", extraction.documentType)
+        self.assertFalse(openai_is_configured() and not isinstance(extraction, AIExtraction))
+
+    def test_ai_schema_rejects_out_of_range_confidence(self):
+        with self.assertRaises(Exception):
+            AIExtraction.model_validate({
+                "documentType": "Unknown",
+                "documentTypeConfidence": 1.5,
+                "extractedFields": {},
+                "confidenceByField": {},
+            })
 
     def test_first_returns_none_when_pattern_does_not_match(self):
         self.assertIsNone(first([r"SHIPPER\s*[:\n]+([^\n]+)"], "NO PARTY DATA"))
