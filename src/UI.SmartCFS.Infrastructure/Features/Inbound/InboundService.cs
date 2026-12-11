@@ -245,17 +245,22 @@ public sealed class InboundService : IInboundService
         foreach (var cargoGroup in request.Lines.GroupBy(x => x.CargoId))
         {
             var requestedQuantity = cargoGroup.Sum(x => x.Quantity);
+            // Keep the complete inspection history: a newer pending inspection must
+            // invalidate an older completed count, and re-inspections replace rather
+            // than accumulate physical quantities.
             var inspections = await _db.CargoInspections
-                .Where(x => x.CargoId == cargoGroup.Key &&
-                            x.InboundReceiptId == receipt.Id &&
-                            x.Status == "Completed")
+                .Where(x => x.CargoId == cargoGroup.Key && x.InboundReceiptId == receipt.Id)
                 .ToListAsync(ct);
-            if (inspections.Count == 0)
-                throw new InvalidOperationException("Hàng hóa chưa được kiểm đếm thực tế cho phiếu nhập này.");
+            var latestInspection = inspections
+                .OrderByDescending(x => x.InspectedAt ?? x.CreatedAt)
+                .ThenByDescending(x => x.CreatedAt)
+                .FirstOrDefault();
+            if (latestInspection is null || latestInspection.Status != "Completed")
+                throw new InvalidOperationException("Hàng hóa chưa có kết quả kiểm đếm thực tế mới nhất đã hoàn tất cho phiếu nhập này.");
 
-            var inspectedQuantity = inspections.Sum(x => x.ActualQuantity);
+            var inspectedQuantity = latestInspection.ActualQuantity;
             if (requestedQuantity > inspectedQuantity)
-                throw new InvalidOperationException("Số lượng đưa vào kho vượt số lượng đã kiểm đếm thực tế.");
+                throw new InvalidOperationException("Số lượng đưa vào kho vượt số lượng đã kiểm đếm thực tế mới nhất.");
 
             var inspectionIds = inspections.Select(x => x.Id).ToArray();
             if (await _db.CargoDiscrepancies.AnyAsync(

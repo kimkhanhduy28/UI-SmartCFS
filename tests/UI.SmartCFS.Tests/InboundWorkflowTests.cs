@@ -398,4 +398,76 @@ public sealed class InboundWorkflowTests
         Assert.Empty(await db.InventoryMovements.ToListAsync());
     }
 
+
+
+
+    [Theory]
+    [InlineData("ReinspectionDoesNotAccumulate")]
+    [InlineData("PendingReinspectionInvalidatesOldCount")]
+    [InlineData("HistoricalDiscrepancyStillBlocks")]
+    public async Task PutawayUsesLatestPhysicalInspectionAndPreservesInspectionHistory(string scenario)
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<AppDbContext>().UseSqlite(connection).Options;
+        await using var db = new AppDbContext(options);
+        await db.Database.EnsureCreatedAsync();
+
+        var customer = new Customer { CustomerCode = $"CUS-RECOUNT-{scenario}", CompanyName = "Recount customer" };
+        var shipment = new Shipment { ShipmentCode = $"SHIP-RECOUNT-{scenario}", CustomerId = customer.Id, CargoType = "LCL" };
+        var container = new Container { ContainerNumber = $"CONT-RECOUNT-{scenario}", ContainerType = "20GP" };
+        var warehouse = new Warehouse { WarehouseCode = $"WH-RECOUNT-{scenario}", WarehouseName = "Recount warehouse" };
+        var zone = new WarehouseZone { WarehouseId = warehouse.Id, ZoneCode = "Z1", ZoneName = "Zone 1" };
+        var location = new WarehouseLocation { ZoneId = zone.Id, LocationCode = "A-01", MaxWeight = 1000, MaxVolume = 1000 };
+        var cargo = new Cargo
+        {
+            CargoCode = $"CARGO-RECOUNT-{scenario}", ShipmentId = shipment.Id, CargoName = "Recount cargo",
+            Quantity = 10, Unit = "PCS", GrossWeight = 10, Volume = 1
+        };
+        var receipt = new InboundReceipt
+        {
+            ReceiptCode = $"RCV-RECOUNT-{scenario}", ShipmentId = shipment.Id, ContainerId = container.Id,
+            ReceivedAt = DateTime.UtcNow, Status = "Pending"
+        };
+        var oldInspection = new CargoInspection
+        {
+            InspectionCode = $"INSP-OLD-{scenario}", CargoId = cargo.Id, InboundReceiptId = receipt.Id,
+            InspectionType = "Inbound", ExpectedQuantity = 10, ActualQuantity = 10,
+            Condition = "Good", Status = "Completed", InspectedAt = DateTime.UtcNow.AddMinutes(-10)
+        };
+        var latestInspection = new CargoInspection
+        {
+            InspectionCode = $"INSP-NEW-{scenario}", CargoId = cargo.Id, InboundReceiptId = receipt.Id,
+            InspectionType = "Inbound", ExpectedQuantity = 10,
+            ActualQuantity = scenario == "ReinspectionDoesNotAccumulate" ? 4 : 10,
+            Condition = "Good",
+            Status = scenario == "PendingReinspectionInvalidatesOldCount" ? "Pending" : "Completed",
+            InspectedAt = DateTime.UtcNow
+        };
+        db.AddRange(customer, shipment, container, warehouse, zone, location, cargo, receipt,
+            oldInspection, latestInspection);
+        if (scenario == "HistoricalDiscrepancyStillBlocks")
+        {
+            db.CargoDiscrepancies.Add(new CargoDiscrepancy
+            {
+                DiscrepancyCode = "DISC-RECOUNT-001", CargoInspectionId = oldInspection.Id, CargoId = cargo.Id,
+                DiscrepancyType = "Quantity", ExpectedQuantity = 10, ActualQuantity = 9,
+                Description = "Historical discrepancy remains open", Severity = "High", Status = "Open"
+            });
+        }
+        await db.SaveChangesAsync();
+
+        var service = new InboundService(db);
+        var request = new PutawayInboundReceiptRequest(new[]
+        {
+            new InboundPutawayLineRequest(cargo.Id, location.Id, 5, "re-inspection regression test")
+        });
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.PutawayReceiptAsync(receipt.Id, request, null, CancellationToken.None));
+
+        Assert.Equal("Pending", (await db.InboundReceipts.SingleAsync(x => x.Id == receipt.Id)).Status);
+        Assert.Empty(await db.InventoryBalances.ToListAsync());
+        Assert.Empty(await db.InventoryMovements.ToListAsync());
+    }
+
 }
