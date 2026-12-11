@@ -14,14 +14,14 @@ The estimate is a planning indicator based on visible implementation breadth. A 
 | Identity and access | Authentication and role/permission foundations present | Login, authorization and negative permission tests |
 | Master data | Frontend page and API integration present | CRUD integration tests and validation |
 | Inbound | Shipment/container/BOL/receipt/cargo screens; receipt putaway API added | Verify DTO mapping, transactional putaway and duplicate prevention |
-| Inventory | Balance/movement/count UI present; capacity checks, serializable movement/count transactions, pending-count stock freeze, approval adjustments and reserved-stock guard implemented | Verify full UI/API workflows, concurrency behavior and stock invariants with integration tests |
+| Inventory | Balance/movement/count UI and warehouse capacity report present; serializable movement/count transactions, pending-count stock freeze, approval adjustments, reserved-stock guard, per-warehouse totals and per-location weight/volume utilization estimates implemented | Verify full UI/API workflows, concurrency behavior and stock invariants with integration tests |
 | Inspection | Backend foundation present; frontend workflow page connected, integration tests pending | Inspection/discrepancy/hold end-to-end flow |
-| Outbound | Backend workflow and frontend order, picking, inspection, release-check and handover screens connected | Verify full reservation-to-handover flow, stock invariants and integration tests |
+| Outbound | Backend workflow and frontend order, picking, inspection, release-check and handover screens connected; serializable picking reservation/completion and atomic release with movement audit | Verify full reservation-to-handover flow, stock invariants and integration tests |
 | Documents | Backend metadata foundation present; frontend workflow incomplete | Upload/storage, verification and version lifecycle |
 | Billing | Backend foundation present; frontend workflow incomplete | Rate calculation, invoice and payment reconciliation |
 | AI | Request/result/alert lifecycle foundation; no inference integration | Model/provider integration and evaluation |
-| Audit and reports | Audit foundation present; reporting UI incomplete | Audit coverage and operational report validation |
-| Quality and delivery | CI workflow file present; latest successful run not confirmed | Green backend/frontend CI, integration tests, security review |
+| Audit and reports | Audit foundation present; warehouse stock/capacity report connected, broader operational reports pending | Audit coverage and operational report validation |
+| Quality and delivery | CI workflow file present; React frontend build passed for the inventory report JSX correction; latest backend build is still running; integration tests and security review pending | Green backend/frontend CI, integration tests, security review |
 
 ## Immediate priority: warehouse operations
 
@@ -46,4 +46,4 @@ The estimate is a planning indicator based on visible implementation breadth. A 
 
 ## Current caveat
 
-The progress bar shown on the dashboard is an estimate of implementation breadth only. It must not be interpreted as a verified percentage of working or production-ready functionality. The backend CI build passed for the inventory workflow hardening commit. The frontend CI exposed three TypeScript issues (an unavailable icon export and two unused declarations); fixes have been committed and the rerun is still in progress. End-to-end behavior and database concurrency still require integration tests.
+The progress bar shown on the dashboard is an estimate of implementation breadth only. It must not be interpreted as a verified percentage of working or production-ready functionality. The earlier frontend/backend CI run passed after fixing an unavailable icon export and unused declarations. The new warehouse report and outbound concurrency changes are undergoing another CI run; the frontend report build has passed, while the latest backend build is still running. End-to-end behavior and database concurrency still require integration tests.
