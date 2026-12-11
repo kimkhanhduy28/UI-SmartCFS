@@ -321,4 +321,86 @@ public sealed class OutboundWorkflowTests
         Assert.Empty(await db.InventoryMovements.ToListAsync());
     }
 
+
+
+
+    [Fact]
+    public async Task LatestFailedOutboundInspectionOverridesOlderPassedInspection()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<AppDbContext>().UseSqlite(connection).Options;
+        await using var db = new AppDbContext(options);
+        await db.Database.EnsureCreatedAsync();
+
+        var (customer, shipment, cargo, warehouse, zone, location, balance) = CreateStock();
+        var order = new OutboundOrder { OrderCode = "OUT-INSPECT-LATEST", CustomerId = customer.Id, Status = "Picking" };
+        var line = new OutboundOrderDetail
+        {
+            OutboundOrderId = order.Id, CargoId = cargo.Id,
+            RequestedQuantity = 5, ApprovedQuantity = 5, Unit = "PCS"
+        };
+        var passed = new OutboundInspection
+        {
+            InspectionCode = "OUT-INSP-OLD-PASS", OutboundOrderId = order.Id, CargoId = cargo.Id,
+            ExpectedQuantity = 5, ActualQuantity = 5, IsPassed = true, Status = "Completed",
+            InspectedAt = DateTime.UtcNow.AddMinutes(-5)
+        };
+        var failed = new OutboundInspection
+        {
+            InspectionCode = "OUT-INSP-NEW-FAIL", OutboundOrderId = order.Id, CargoId = cargo.Id,
+            ExpectedQuantity = 5, ActualQuantity = 4, IsPassed = false, Status = "Completed",
+            InspectedAt = DateTime.UtcNow
+        };
+        db.AddRange(customer, shipment, cargo, warehouse, zone, location, balance, order, line, passed, failed);
+        await db.SaveChangesAsync();
+
+        var service = new OutboundService(db);
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.UpdateOrderStatusAsync(order.Id, "Inspected", null, CancellationToken.None));
+
+        Assert.Equal("Picking", (await db.OutboundOrders.SingleAsync()).Status);
+        Assert.Empty(await db.InventoryMovements.ToListAsync());
+    }
+
+    [Fact]
+    public async Task LatestBlockedReleaseCheckOverridesOlderPassedCheck()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<AppDbContext>().UseSqlite(connection).Options;
+        await using var db = new AppDbContext(options);
+        await db.Database.EnsureCreatedAsync();
+
+        var (customer, shipment, cargo, warehouse, zone, location, balance) = CreateStock();
+        var order = new OutboundOrder { OrderCode = "OUT-RELEASE-LATEST", CustomerId = customer.Id, Status = "Inspected" };
+        var line = new OutboundOrderDetail
+        {
+            OutboundOrderId = order.Id, CargoId = cargo.Id,
+            RequestedQuantity = 5, ApprovedQuantity = 5, Unit = "PCS"
+        };
+        var passed = new CargoReleaseCheck
+        {
+            CheckCode = "REL-OLD-PASS", OutboundOrderId = order.Id, CargoId = cargo.Id,
+            CustomsCleared = true, DocumentsVerified = true, PaymentCompleted = true,
+            CargoNotOnHold = true, Status = "Passed", CheckedAt = DateTime.UtcNow.AddMinutes(-5)
+        };
+        var blocked = new CargoReleaseCheck
+        {
+            CheckCode = "REL-NEW-BLOCK", OutboundOrderId = order.Id, CargoId = cargo.Id,
+            CustomsCleared = false, DocumentsVerified = true, PaymentCompleted = true,
+            CargoNotOnHold = true, Status = "Blocked", CheckedAt = DateTime.UtcNow
+        };
+        db.AddRange(customer, shipment, cargo, warehouse, zone, location, balance, order, line, passed, blocked);
+        await db.SaveChangesAsync();
+
+        var service = new OutboundService(db);
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.UpdateOrderStatusAsync(order.Id, "ReadyForRelease", null, CancellationToken.None));
+
+        Assert.Equal("Inspected", (await db.OutboundOrders.SingleAsync()).Status);
+        Assert.Equal(10m, (await db.InventoryBalances.SingleAsync()).QuantityOnHand);
+        Assert.Empty(await db.InventoryMovements.ToListAsync());
+    }
+
 }

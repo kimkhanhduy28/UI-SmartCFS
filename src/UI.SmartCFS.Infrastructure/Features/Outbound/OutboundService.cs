@@ -108,18 +108,42 @@ public sealed class OutboundService : IOutboundService
         {
             var cargoIds = await _db.OutboundOrderDetails.Where(x => x.OutboundOrderId == id)
                 .Select(x => x.CargoId).ToListAsync(ct);
-            var passedCargoIds = await _db.OutboundInspections
-                .Where(x => x.OutboundOrderId == id && x.IsPassed)
-                .Select(x => x.CargoId).Distinct().ToListAsync(ct);
-            if (cargoIds.Count == 0 || cargoIds.Any(cargoId => !passedCargoIds.Contains(cargoId)))
-                throw new InvalidOperationException("Tất cả hàng hóa trong đơn phải có kết quả kiểm tra xuất hàng đạt.");
+            var inspectionHistory = await _db.OutboundInspections
+                .Where(x => x.OutboundOrderId == id)
+                .ToListAsync(ct);
+            var latestInspections = inspectionHistory
+                .GroupBy(x => x.CargoId)
+                .Select(group => group
+                    .OrderByDescending(x => x.InspectedAt ?? x.CreatedAt)
+                    .ThenByDescending(x => x.CreatedAt)
+                    .ThenByDescending(x => x.Id)
+                    .First())
+                .ToDictionary(x => x.CargoId);
+            if (cargoIds.Count == 0 || cargoIds.Any(cargoId =>
+                    !latestInspections.TryGetValue(cargoId, out var latest) ||
+                    latest.Status != "Completed" || !latest.IsPassed))
+                throw new InvalidOperationException("Kết quả kiểm tra xuất hàng mới nhất của tất cả hàng hóa phải hoàn tất và đạt.");
         }
         if (status == "ReadyForRelease")
         {
             var lineCargoIds = await _db.OutboundOrderDetails.Where(x => x.OutboundOrderId == id).Select(x => x.CargoId).ToListAsync(ct);
-            var checks = await _db.CargoReleaseChecks.Where(x => x.OutboundOrderId == id).ToListAsync(ct);
-            if (lineCargoIds.Any(cid => !checks.Any(ch => ch.CargoId == cid && ch.CustomsCleared && ch.DocumentsVerified && ch.PaymentCompleted && ch.CargoNotOnHold)))
-                throw new InvalidOperationException("Chưa đủ điều kiện thông quan, chứng từ, thanh toán hoặc hàng đang bị giữ.");
+            var checkHistory = await _db.CargoReleaseChecks
+                .Where(x => x.OutboundOrderId == id)
+                .ToListAsync(ct);
+            var latestChecks = checkHistory
+                .GroupBy(x => x.CargoId)
+                .Select(group => group
+                    .OrderByDescending(x => x.CheckedAt ?? x.CreatedAt)
+                    .ThenByDescending(x => x.CreatedAt)
+                    .ThenByDescending(x => x.Id)
+                    .First())
+                .ToDictionary(x => x.CargoId);
+            if (lineCargoIds.Any(cid =>
+                    !latestChecks.TryGetValue(cid, out var latest) ||
+                    latest.Status != "Passed" ||
+                    !latest.CustomsCleared || !latest.DocumentsVerified ||
+                    !latest.PaymentCompleted || !latest.CargoNotOnHold))
+                throw new InvalidOperationException("Lần kiểm tra điều kiện giải phóng mới nhất chưa đạt: cần đủ thông quan, chứng từ, thanh toán và xác nhận không bị giữ.");
             if (await _db.PickingTasks.AnyAsync(x => x.OutboundOrderId == id && (x.Status != "Completed" && x.Status != "Cancelled"), ct))
                 throw new InvalidOperationException("Vẫn còn nhiệm vụ lấy hàng chưa hoàn tất.");
             foreach (var line in await _db.OutboundOrderDetails.Where(x => x.OutboundOrderId == id).ToListAsync(ct))
