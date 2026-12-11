@@ -81,6 +81,39 @@ public sealed class OutboundWorkflowTests
     }
 
     [Fact]
+    public async Task CompletingPickRejectsCorruptReservedBalanceWithoutChangingTask()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<AppDbContext>().UseSqlite(connection).Options;
+        await using var db = new AppDbContext(options);
+        await db.Database.EnsureCreatedAsync();
+
+        var (customer, shipment, cargo, warehouse, zone, location, balance) = CreateStock();
+        balance.QuantityReserved = 3;
+        var order = new OutboundOrder { OrderCode = "OUT-CORRUPT-COMPLETE", CustomerId = customer.Id, Status = "Approved" };
+        var task = new PickingTask
+        {
+            TaskCode = "PICK-CORRUPT-COMPLETE", OutboundOrderId = order.Id,
+            CargoId = cargo.Id, LocationId = location.Id,
+            RequestedQuantity = 4, Status = "Pending"
+        };
+        db.AddRange(customer, shipment, cargo, warehouse, zone, location, balance, order, task);
+        await db.SaveChangesAsync();
+
+        var service = new OutboundService(db);
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.CompletePickingTaskAsync(task.Id,
+                new CompletePickingTaskRequest(3, "reservation is inconsistent"),
+                null, CancellationToken.None));
+
+        Assert.Equal("Pending", (await db.PickingTasks.SingleAsync()).Status);
+        Assert.Equal(10m, (await db.InventoryBalances.SingleAsync()).QuantityOnHand);
+        Assert.Equal(3m, (await db.InventoryBalances.SingleAsync()).QuantityReserved);
+        Assert.Empty(await db.InventoryMovements.ToListAsync());
+    }
+
+    [Fact]
     public async Task CancellingPendingPickReturnsItsReservedQuantity()
     {
         await using var connection = new SqliteConnection("Data Source=:memory:");
