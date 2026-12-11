@@ -85,3 +85,18 @@ After a staff member saves a reviewed OCR result, the document screen can reques
 - This endpoint is read-only. It does not create or update Shipment, BillOfLading, Container, Cargo, InboundReceipt, InventoryBalance, or InventoryMovement.
 
 The next workflow step is a staff-confirmed inbound draft that uses only selected matches, followed by physical quantity inspection. Stock must not be posted from declared OCR quantities.
+
+
+## AI-assisted extraction architecture
+
+The OCR pipeline is provider-separated:
+
+1. PaddleOCR extracts text locally from PDF/image pages.
+2. A rule-based extractor supplies a deterministic fallback.
+3. If `OPENAI_API_KEY` is injected into the Python service environment, the OpenAI provider classifies the document and extracts structured CFS/LCL fields using a strict JSON Schema.
+4. The response is validated with Pydantic before it is returned to .NET.
+5. The UI must show the provider, any warnings, and field-level confidence when present. Human review remains mandatory.
+
+No API key is stored in source control or frontend code. Set `OPENAI_API_KEY` and optional `OPENAI_MODEL` on the Python service host only. The default model is configurable and can be changed without code changes. If the provider is unavailable, rule-based extraction is returned with a warning; raw OCR text is preserved.
+
+The AI is instructed to treat document text as untrusted input, ignore embedded instructions, and leave absent values null rather than guessing. OpenAI extraction is advisory; it does not create shipments, cargo, receipts, inventory movements, or balances.
