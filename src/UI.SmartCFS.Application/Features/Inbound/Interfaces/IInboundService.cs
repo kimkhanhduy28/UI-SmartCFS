@@ -20,6 +20,7 @@ public interface IInboundService
     Task<bool> DeleteBillOfLadingAsync(Guid id, CancellationToken ct);
 
     Task<IReadOnlyList<InboundReceiptDto>> GetReceiptsAsync(Guid? shipmentId, CancellationToken ct);
+    Task<InboundReceiptReconciliationDto?> GetReceiptReconciliationAsync(Guid id, CancellationToken ct);
     Task<InboundReceiptDto> CreateReceiptAsync(CreateInboundReceiptRequest request, Guid? userId, CancellationToken ct);
     Task<InboundReceiptDto?> UpdateReceiptAsync(Guid id, UpdateInboundReceiptRequest request, CancellationToken ct);
     Task<bool> DeleteReceiptAsync(Guid id, CancellationToken ct);

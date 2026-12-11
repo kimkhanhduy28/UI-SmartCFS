@@ -40,3 +40,10 @@ public sealed record UpdateCargoRequest(string CargoCode, Guid ShipmentId, strin
 
 public sealed record InboundPutawayLineRequest(Guid CargoId, Guid LocationId, decimal Quantity, string? Notes);
 public sealed record PutawayInboundReceiptRequest(IReadOnlyList<InboundPutawayLineRequest> Lines);
+
+public sealed record InboundReceiptReconciliationLineDto(Guid CargoId, string CargoCode, string CargoName,
+    decimal DeclaredQuantity, decimal? InspectedExpectedQuantity, decimal? ActualQuantity,
+    decimal PutawayQuantity, decimal RemainingQuantity, decimal? VarianceQuantity,
+    string ReconciliationStatus, string? DiscrepancyStatus, string? DiscrepancyCode);
+public sealed record InboundReceiptReconciliationDto(Guid ReceiptId, string ReceiptCode, string ReceiptStatus,
+    DateTime GeneratedAt, IReadOnlyList<InboundReceiptReconciliationLineDto> Lines);

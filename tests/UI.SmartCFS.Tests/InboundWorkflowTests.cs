@@ -258,6 +258,44 @@ public sealed class InboundWorkflowTests
     }
 
     [Fact]
+    public async Task ReceiptReconciliationReportsShortageAndPartialPutawayWithoutPostingStock()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<AppDbContext>().UseSqlite(connection).Options;
+        await using var db = new AppDbContext(options);
+        await db.Database.EnsureCreatedAsync();
+
+        var customer = new Customer { CustomerCode = "CUS-REC", CompanyName = "Reconciliation customer" };
+        var shipment = new Shipment { ShipmentCode = "SHIP-REC", CustomerId = customer.Id, CargoType = "LCL" };
+        var container = new Container { ContainerNumber = "CONT-REC", ContainerType = "20GP" };
+        var cargo = new Cargo { CargoCode = "CARGO-REC", ShipmentId = shipment.Id, CargoName = "Reconciliation cargo", Quantity = 10, Unit = "PCS" };
+        var receipt = new InboundReceipt { ReceiptCode = "RCV-REC", ShipmentId = shipment.Id, ContainerId = container.Id, Status = "Partial" };
+        var inspection = new CargoInspection { InspectionCode = "INSP-REC", CargoId = cargo.Id, InboundReceiptId = receipt.Id,
+            ExpectedQuantity = 10, ActualQuantity = 8, Status = "Completed", InspectedAt = DateTime.UtcNow };
+        db.AddRange(customer, shipment, container, cargo, receipt, inspection);
+        await db.SaveChangesAsync();
+        db.InventoryMovements.Add(new UI.SmartCFS.Domain.Entities.Inventory.InventoryMovement {
+            CargoId = cargo.Id, MovementType = "IN", Quantity = 3, ReferenceCode = receipt.ReceiptCode, MovementDate = DateTime.UtcNow
+        });
+        await db.SaveChangesAsync();
+
+        var service = new InboundService(db);
+        var result = await service.GetReceiptReconciliationAsync(receipt.Id, CancellationToken.None);
+
+        Assert.NotNull(result);
+        var line = Assert.Single(result.Lines);
+        Assert.Equal(10m, line.DeclaredQuantity);
+        Assert.Equal(10m, line.InspectedExpectedQuantity);
+        Assert.Equal(8m, line.ActualQuantity);
+        Assert.Equal(3m, line.PutawayQuantity);
+        Assert.Equal(5m, line.RemainingQuantity);
+        Assert.Equal(-2m, line.VarianceQuantity);
+        Assert.Equal("Shortage", line.ReconciliationStatus);
+        Assert.Equal(0, await db.InventoryBalances.CountAsync());
+    }
+
+    [Fact]
     public async Task InboundReceiptCannotChangeShipmentOrContainerAfterInspectionExists()
     {
         await using var connection = new SqliteConnection("Data Source=:memory:");

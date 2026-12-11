@@ -61,6 +61,13 @@ public sealed class InboundController : ControllerBase
     [HttpPut("receipts/{id:guid}")]
     public async Task<IActionResult> UpdateReceipt(Guid id, UpdateInboundReceiptRequest r, CancellationToken ct)
     { try { var x = await _service.UpdateReceiptAsync(id, r, ct); return x is null ? NotFound() : Ok(x); } catch (InvalidOperationException e) { return Conflict(new { message = e.Message }); } }
+    [HttpGet("receipts/{id:guid}/reconciliation")]
+    public async Task<IActionResult> GetReceiptReconciliation(Guid id, CancellationToken ct)
+    {
+        var result = await _service.GetReceiptReconciliationAsync(id, ct);
+        return result is null ? NotFound() : Ok(result);
+    }
+
     [HttpPost("receipts/{id:guid}/putaway")]
     public async Task<IActionResult> PutawayReceipt(Guid id, PutawayInboundReceiptRequest request, CancellationToken ct)
     {

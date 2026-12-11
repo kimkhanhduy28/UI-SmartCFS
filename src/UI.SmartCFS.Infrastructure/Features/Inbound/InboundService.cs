@@ -191,6 +191,47 @@ public sealed class InboundService : IInboundService
             x.ReceivedAt, x.ReceivedBy, x.Status, x.Notes)).ToListAsync(ct);
     }
 
+    public async Task<InboundReceiptReconciliationDto?> GetReceiptReconciliationAsync(Guid id, CancellationToken ct)
+    {
+        var receipt = await _db.InboundReceipts.AsNoTracking()
+            .FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (receipt is null) return null;
+
+        var cargoItems = await _db.Cargoes.AsNoTracking()
+            .Where(x => x.ShipmentId == receipt.ShipmentId)
+            .OrderBy(x => x.CargoCode).ToListAsync(ct);
+        var inspections = await _db.CargoInspections.AsNoTracking()
+            .Where(x => x.InboundReceiptId == id).ToListAsync(ct);
+        var movements = await _db.InventoryMovements.AsNoTracking()
+            .Where(x => x.ReferenceCode == receipt.ReceiptCode && x.MovementType == "IN")
+            .GroupBy(x => x.CargoId)
+            .Select(g => new { CargoId = g.Key, Quantity = g.Sum(x => x.Quantity) })
+            .ToDictionaryAsync(x => x.CargoId, x => x.Quantity, ct);
+        var lines = new List<InboundReceiptReconciliationLineDto>(cargoItems.Count);
+        foreach (var cargo in cargoItems)
+        {
+            var latest = inspections.Where(x => x.CargoId == cargo.Id)
+                .OrderByDescending(x => x.InspectedAt ?? x.CreatedAt)
+                .ThenByDescending(x => x.CreatedAt).FirstOrDefault();
+            var putaway = movements.GetValueOrDefault(cargo.Id);
+            var discrepancy = latest is null ? null : await _db.CargoDiscrepancies.AsNoTracking()
+                .Where(x => x.CargoInspectionId == latest.Id)
+                .OrderByDescending(x => x.CreatedAt)
+                .Select(x => new { x.Status, x.DiscrepancyCode })
+                .FirstOrDefaultAsync(ct);
+            var variance = latest is null ? (decimal?)null : latest.ActualQuantity - latest.ExpectedQuantity;
+            var status = latest is null ? "NotInspected" :
+                latest.Status != "Completed" ? "PendingInspection" :
+                variance < 0 ? "Shortage" : variance > 0 ? "Excess" : "Matched";
+            var remaining = latest is null ? 0m : Math.Max(0m, latest.ActualQuantity - putaway);
+            lines.Add(new InboundReceiptReconciliationLineDto(cargo.Id, cargo.CargoCode, cargo.CargoName,
+                cargo.Quantity, latest?.ExpectedQuantity, latest?.ActualQuantity, putaway, remaining,
+                variance, status, discrepancy?.Status, discrepancy?.DiscrepancyCode));
+        }
+        return new InboundReceiptReconciliationDto(receipt.Id, receipt.ReceiptCode, receipt.Status,
+            DateTime.UtcNow, lines);
+    }
+
     public async Task<InboundReceiptDto> CreateReceiptAsync(CreateInboundReceiptRequest r, Guid? userId, CancellationToken ct)
     {
         ValidateCode(r.ReceiptCode);
