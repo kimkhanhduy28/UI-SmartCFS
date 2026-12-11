@@ -49,8 +49,8 @@ public sealed class InventoryCountService : IInventoryCountService
         if(r.Lines is null||r.Lines.Count==0)throw new InvalidOperationException("Phiếu kiểm kê phải có ít nhất một dòng.");
         if(r.Lines.Any(x=>x.ActualQuantity<0))throw new InvalidOperationException("Số lượng thực tế không được âm.");
         if(r.Lines.GroupBy(x=>new{x.CargoId,x.LocationId}).Any(g=>g.Count()>1))throw new InvalidOperationException("Không được trùng hàng hóa và vị trí trong phiếu.");
-        if(await _db.InventoryCounts.AnyAsync(x=>x.CountCode==r.CountCode.Trim(),ct))throw new InvalidOperationException("Mã kiểm kê đã tồn tại.");
         await using var tx=await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable,ct);
+        if(await _db.InventoryCounts.AnyAsync(x=>x.CountCode==r.CountCode.Trim(),ct))throw new InvalidOperationException("Mã kiểm kê đã tồn tại.");
         if(!await _db.Warehouses.AnyAsync(x=>x.Id==r.WarehouseId&&x.IsActive,ct))throw new InvalidOperationException("Kho không tồn tại hoặc đã ngừng hoạt động.");
         if(r.LocationId.HasValue&&!await _db.WarehouseLocations.AnyAsync(x=>x.Id==r.LocationId&&x.IsActive&&x.Zone.WarehouseId==r.WarehouseId,ct))throw new InvalidOperationException("Vị trí không thuộc kho hoặc đã ngừng hoạt động.");
         var count=new InventoryCount{CountCode=r.CountCode.Trim(),WarehouseId=r.WarehouseId,LocationId=r.LocationId,CountDate=r.CountDate,CreatedBy=userId,Notes=Clean(r.Notes),Status="Pending"};
