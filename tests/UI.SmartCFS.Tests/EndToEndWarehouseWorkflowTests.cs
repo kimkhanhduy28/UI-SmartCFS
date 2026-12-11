@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using UI.SmartCFS.Application.Features.Inbound.DTOs;
 using UI.SmartCFS.Application.Features.Outbound.DTOs;
 using UI.SmartCFS.Domain.Entities.MasterData;
+using UI.SmartCFS.Domain.Entities.Inspection;
 using UI.SmartCFS.Infrastructure.Features.Inbound;
 using UI.SmartCFS.Infrastructure.Features.Outbound;
 using UI.SmartCFS.Infrastructure.Persistence;
