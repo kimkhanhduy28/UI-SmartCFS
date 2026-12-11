@@ -19,6 +19,19 @@ public sealed class AIController : ControllerBase
     [HttpPost("requests")]
     public async Task<IActionResult> CreateRequest(CreateAIRequest r,CancellationToken ct)
     {try{return Ok(await _service.CreateRequestAsync(r,CurrentUserId,ct));}catch(InvalidOperationException e){return Conflict(new{message=e.Message});}}
+    [HttpPost("requests/{id:guid}/run")]
+    public async Task<IActionResult> Run(Guid id, CancellationToken ct)
+    {
+        try
+        {
+            await _inference.ExecuteAsync(id, ct);
+            return Ok(new { message = "AI inference completed." });
+        }
+        catch (KeyNotFoundException e) { return NotFound(new { message = e.Message }); }
+        catch (InvalidOperationException e) { return Conflict(new { message = e.Message }); }
+        catch (HttpRequestException e) { return StatusCode(StatusCodes.Status502BadGateway, new { message = e.Message }); }
+    }
+
     [HttpPost("requests/{id:guid}/complete")]
     public async Task<IActionResult> Complete(Guid id,CompleteAIRequest r,CancellationToken ct)
     {try{return Ok(await _service.CompleteRequestAsync(id,r,ct));}catch(InvalidOperationException e){return Conflict(new{message=e.Message});}}
