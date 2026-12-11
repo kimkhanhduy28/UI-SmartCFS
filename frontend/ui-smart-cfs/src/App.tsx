@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { App as AntApp, Avatar, Button, Card, Col, ConfigProvider, Form, Input, Layout, Menu, Progress, Row, Space, Statistic, Table, Tag, Typography } from 'antd'
 import { AppstoreOutlined, BarChartOutlined, BellOutlined, BoxPlotOutlined, CreditCardOutlined, DashboardOutlined, FileProtectOutlined, LogoutOutlined, MenuFoldOutlined, MenuUnfoldOutlined, SearchOutlined, SettingOutlined, TruckOutlined, UserOutlined, HomeOutlined } from '@ant-design/icons'
 import axios from 'axios'
@@ -74,6 +74,7 @@ function Dashboard({ session, onLogout }: { session: UserSession; onLogout: () =
   const [loaded, setLoaded] = useState(false)
   const { message } = AntApp.useApp()
   const client = useMemo(() => axios.create({ baseURL: API, headers: { Authorization: `Bearer ${session.accessToken}` } }), [session.accessToken])
+  useEffect(() => { const interceptor = client.interceptors.response.use(response => response, error => { if (axios.isAxiosError(error) && error.response?.status === 401) onLogout(); return Promise.reject(error) }); return () => { client.interceptors.response.eject(interceptor) } }, [client, onLogout])
 
   const loadModule = async (key: string) => {
     setSelected(key); setRows([]); setLoaded(false)
@@ -145,7 +146,7 @@ function Dashboard({ session, onLogout }: { session: UserSession; onLogout: () =
 
 export default function App() {
   const [session, setSession] = useState<UserSession | null>(() => {
-    try { const raw = localStorage.getItem('uiscfs.session'); return raw ? JSON.parse(raw) as UserSession : null } catch { return null }
+    try { const raw = localStorage.getItem('uiscfs.session'); if (!raw) return null; const parsed = JSON.parse(raw) as UserSession; if (!parsed.accessToken || !parsed.expiresAt || new Date(parsed.expiresAt).getTime() <= Date.now()) { localStorage.removeItem('uiscfs.session'); return null } return parsed } catch { localStorage.removeItem('uiscfs.session'); return null }
   })
   const logout = () => { localStorage.removeItem('uiscfs.session'); setSession(null) }
   return <ConfigProvider theme={{ token: { colorPrimary: '#1677ff', borderRadius: 10, fontFamily: 'Inter, Segoe UI, sans-serif' } }}>
