@@ -9,8 +9,8 @@
 - PR: [#3 – feat(document-ai): integrate AI OCR for cargo documents](https://github.com/kimkhanhduy28/UI-SmartCFS/pull/3)
 - PR #3 vẫn **Open + Draft**, chưa merge. Không merge hoặc đổi trạng thái Draft nếu chưa có yêu cầu rõ ràng.
 - Base branch: `main`
-- HEAD tại lần cập nhật này: `6e34dbb3002ff61d66eec436c99bac7ff187f660` (commit nhật ký; source code mới nhất: `8807e9d`).
-- PR có 112 commits, 37 changed files tại lần kiểm tra gần nhất.
+- Source code mới nhất cần CI xác nhận: `8807e9d06079bf4bdf03dc447aba6d64481e07a9`; các commit tài liệu sau đó: `6e34dbb`, `991c660`, `ac895ae`.
+- PR có 116 commits, 37 changed files tại lần kiểm tra gần nhất.
 
 ## 2. Công việc vừa hoàn thành
 
@@ -104,8 +104,8 @@ Chưa xác nhận OpenAI API call thật vì chưa có key trong môi trường 
 - Chu kỳ mới nhất: **Chu kỳ 02 – OpenAI-ready OCR, schema và bàn giao liên tục** (12/12/2026 UTC+7).
 - CI #517 (`48897809226`) và #518 (`48897814240`) đều SUCCESS toàn bộ 3 job: React, .NET build/test/MySQL migration và Python OCR 12/12 tests; hai run này chạy trước phần tách provider fallback.
 - CI #520 (`48897955443`) cũng SUCCESS cả 3 job trên commit `f2ed6fc`, trước phần provider fallback.
-- CI #522 (`48898102694`) và #524 (`48898133743`) được trigger từ các commit tài liệu trước phần provider fallback. #524 React + Python 12 tests SUCCESS; backend còn chạy ở lần poll gần nhất.
-- Source commits mới sau đó: `ea84b48`, `808621c`, `c4584e2`, `8807e9d` – tách fallback, đổi endpoint sang helper và thêm 3 async tests. **Chưa có CI run gắn với HEAD `8807e9d` hoặc HEAD ghi chú `6e34dbb`; 3 tests mới chưa được xác nhận pass.**
+- CI #522 (`48898102694`) và #524 (`48898133743`) được trigger từ các commit tài liệu trước phần provider fallback. #524 React + Python 12 tests SUCCESS; .NET restore/build SUCCESS, .NET Test đang chạy và MySQL migration chưa bắt đầu ở lần poll gần nhất.
+- Source commits mới sau đó: `ea84b48`, `808621c`, `c4584e2`, `8807e9d` – tách fallback, đổi endpoint sang helper và thêm 3 async tests. **Không có workflow run/status check gắn với HEAD `8807e9d` hoặc các commit tài liệu sau đó; 3 tests mới chưa được xác nhận pass.**
 - Bước kế tiếp: tìm cách trigger CI trên HEAD mới nhất hoặc xác định vì sao workflow không được tạo; xác nhận Python tests tăng từ 12 lên 15, cùng React/.NET/MySQL. Sau đó test OCR endpoint và Python → .NET AIRequest/AIResult → UI bằng chứng từ CFS/LCL ẩn danh.
 - Quy tắc: sau mỗi nhóm việc quan trọng hoặc trước khi có nguy cơ gián đoạn, cập nhật cả `docs/PROJECT_PROGRESS.md` và file này. Ghi rõ commit SHA, CI run ID, test result, phần còn dang dở và bước tiếp theo. AI tiếp quản phải đọc hai file trước khi hỏi user hoặc sửa code.
 
@@ -120,7 +120,7 @@ Chưa xác nhận OpenAI API call thật vì chưa có key trong môi trường 
 
 ## 7. Kế hoạch tiếp theo – ưu tiên theo thứ tự
 
-1. **Tìm CI cho HEAD mới nhất `8807e9d`**. Các run #517/#518/#520 đều pass trên source trước provider fallback; #522/#524 không bao gồm code fallback mới.
+1. **Tìm CI cho source HEAD `8807e9d`**. Các run #517/#518/#520 đều pass trên source trước provider fallback; #522/#524 không bao gồm code fallback mới.
 2. Kiểm tra API traceability và UI thực tế; bổ sung tests cho cargo chưa inspection, receipt không tồn tại, inventory balance/location và các quan hệ null.
 3. Hoàn thiện inbound: đối chiếu cargo dự kiến theo từng receipt. Hiện cargo không có ReceiptId trực tiếp, nên nếu nghiệp vụ yêu cầu biết cargo được phân bổ vào receipt trước khi inspection thì cần thiết kế quan hệ phân bổ rõ ràng, không suy luận từ shipment.
 4. Tiếp tục các gói còn lại:
