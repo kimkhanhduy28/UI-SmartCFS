@@ -34,7 +34,10 @@ export default function DocumentOcrPanel({ client, selectedDocumentId }: { clien
   const [reconciling, setReconciling] = useState(false)
   const [loading, setLoading] = useState(false)
   const [savingReview, setSavingReview] = useState(false)
-  const [historyLoading, setHistoryLoading] = useState(false)\n  const [draftShipmentId, setDraftShipmentId] = useState<string>()\n  const [draftContainerId, setDraftContainerId] = useState<string>()\n  const [creatingDraft, setCreatingDraft] = useState(false)
+  const [historyLoading, setHistoryLoading] = useState(false)
+  const [draftShipmentId, setDraftShipmentId] = useState<string>()
+  const [draftContainerId, setDraftContainerId] = useState<string>()
+  const [creatingDraft, setCreatingDraft] = useState(false)
 
   const loadHistory = useCallback(async () => {
     if (!selectedDocumentId) { setHistory([]); return [] as OcrHistoryItem[] }
