@@ -110,6 +110,16 @@ class OcrEndpointTests(unittest.TestCase):
         self.assertEqual(422, response.status_code)
         self.assertEqual(1, self.engine.calls)
 
+    def test_long_ocr_text_is_capped_and_explicitly_flagged(self):
+        self.engine.text = "B" * 50050
+        response = self.client.post(
+            "/ocr", files={"file": ("long.png", make_image(), "image/png")}
+        )
+        self.assertEqual(200, response.status_code)
+        self.assertEqual(50000, len(response.json()["fullText"]))
+        self.assertTrue(response.json()["fullTextTruncated"])
+        self.assertTrue(any("50.000 ký tự" in warning for warning in response.json()["warnings"]))
+
     def test_single_image_upload_is_supported(self):
         response = self.client.post(
             "/ocr", files={"file": ("scan.png", make_image(), "image/png")}
