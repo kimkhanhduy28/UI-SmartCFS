@@ -11,6 +11,7 @@ import OutboundPage from './modules/outbound/OutboundPage'
 import DocumentsPage from './modules/documents/DocumentsPage'
 import BillingPage from './modules/billing/BillingPage'
 import AIPage from './modules/ai/AIPage'
+import ChatbotPage from './modules/ai/ChatbotPage'
 import IdentityAdminPage from './modules/identity/IdentityAdminPage'
 import ReportsPage from './modules/reports/ReportsPage'
 import './App.css'
@@ -29,6 +30,7 @@ const menuItems = [
   { key: 'documents', icon: <FileProtectOutlined />, label: 'Chứng từ' },
   { key: 'billing', icon: <CreditCardOutlined />, label: 'Tài chính' },
   { key: 'ai', icon: <BarChartOutlined />, label: 'AI & Cảnh báo' },
+  { key: 'chatbot', icon: <BarChartOutlined />, label: 'Trợ lý AI' },
   { key: 'reports', icon: <BarChartOutlined />, label: 'Báo cáo' },
   { key: 'settings', icon: <SettingOutlined />, label: 'Quản trị' },
 ]
@@ -110,7 +112,7 @@ function Dashboard({ session, onLogout }: { session: UserSession; onLogout: () =
         <Space><Button type="text" icon={<BellOutlined />} /><Avatar icon={<UserOutlined />} /><span className="user-name">{session.fullName || session.username}</span><Button type="text" icon={<LogoutOutlined />} onClick={onLogout}>Thoát</Button></Space>
       </Layout.Header>
       <Layout.Content className="content">
-        {selected === 'master' ? <MasterDataPage client={client} /> : selected === 'inbound' ? <InboundPage client={client} /> : selected === 'inventory' ? <InventoryPage client={client} /> : selected === 'inspection' ? <InspectionPage client={client} /> : selected === 'outbound' ? <OutboundPage client={client} /> : selected === 'documents' ? <DocumentsPage client={client} /> : selected === 'billing' ? <BillingPage client={client} /> : selected === 'ai' ? <AIPage client={client} /> : selected === 'settings' ? <IdentityAdminPage client={client} /> : selected === 'reports' ? <ReportsPage client={client} /> : selected === 'dashboard' ? <>
+        {selected === 'master' ? <MasterDataPage client={client} /> : selected === 'inbound' ? <InboundPage client={client} /> : selected === 'inventory' ? <InventoryPage client={client} /> : selected === 'inspection' ? <InspectionPage client={client} /> : selected === 'outbound' ? <OutboundPage client={client} /> : selected === 'documents' ? <DocumentsPage client={client} /> : selected === 'billing' ? <BillingPage client={client} /> : selected === 'ai' ? <AIPage client={client} /> : selected === 'chatbot' ? <ChatbotPage client={client} /> : selected === 'settings' ? <IdentityAdminPage client={client} /> : selected === 'reports' ? <ReportsPage client={client} /> : selected === 'dashboard' ? <>
           <div className="welcome"><div><Typography.Title level={2}>Xin chào, {session.fullName || session.username}</Typography.Title><Typography.Text type="secondary">Trung tâm vận hành kho CFS · Theo dõi và điều phối nghiệp vụ</Typography.Text></div><Button type="primary" icon={<SearchOutlined />} onClick={() => void loadModule('inventory')}>Tra cứu tồn kho</Button></div>
           <Row gutter={[16,16]}>
             <Col xs={24} sm={12} xl={6}><Card><Statistic title="Phân hệ có màn hình nghiệp vụ riêng" value={10} suffix="/ 10" /></Card></Col>
