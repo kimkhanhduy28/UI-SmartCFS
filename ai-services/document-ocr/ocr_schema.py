@@ -31,7 +31,7 @@ class AIExtraction(BaseModel):
     documentType: DocumentType
     documentTypeConfidence: float = Field(ge=0, le=1)
     extractedFields: ExtractedFields
-    confidenceByField: dict[str, float] = Field(default_factory=dict)
+    confidenceByField: dict[str, float | None] = Field(default_factory=dict)
 
 
 class OcrResponse(BaseModel):
@@ -47,5 +47,5 @@ class OcrResponse(BaseModel):
     engine: Literal["PaddleOCR"]
     extractionProvider: Literal["rules", "openai"] = "rules"
     extractionModel: str | None = None
-    confidenceByField: dict[str, float] = Field(default_factory=dict)
+    confidenceByField: dict[str, float | None] = Field(default_factory=dict)
     warnings: list[str] = Field(default_factory=list)
