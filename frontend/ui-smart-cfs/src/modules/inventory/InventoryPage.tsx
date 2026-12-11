@@ -234,7 +234,7 @@ export default function InventoryPage({ client }: { client: AxiosInstance }) {
     </Modal>
 
     <Modal title="Tạo phiếu kiểm kê" open={countOpen} onCancel={() => setCountOpen(false)} onOk={() => void submitCount()} okText="Tạo phiếu" cancelText="Hủy" width={760} destroyOnHidden>
-      <Form form={countForm} layout="vertical">
+      <Form form={countForm} layout="vertical" onValuesChange={changed => { if (Object.prototype.hasOwnProperty.call(changed, 'warehouseId')) countForm.setFieldsValue({ locationId: undefined, lines: (countForm.getFieldValue('lines') ?? []).map((line: CountLine) => ({ ...line, locationId: undefined })) }) }}>
         <Row gutter={12}>
           <Col xs={24} md={12}><Form.Item name="countCode" label="Mã phiếu kiểm kê" rules={[{ required: true, message: 'Nhập mã phiếu' }]}><Input maxLength={50} /></Form.Item></Col>
           <Col xs={24} md={12}><Form.Item name="warehouseId" label="Kho" rules={[{ required: true, message: 'Chọn kho' }]}><Select showSearch optionFilterProp="label" options={warehouseOptions} /></Form.Item></Col>
