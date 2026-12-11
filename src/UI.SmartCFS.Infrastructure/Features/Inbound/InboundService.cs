@@ -328,6 +328,9 @@ public sealed class InboundService : IInboundService
             }
             else
             {
+                if (balance.QuantityOnHand < 0 || balance.QuantityReserved < 0 ||
+                    balance.QuantityReserved > balance.QuantityOnHand)
+                    throw new InvalidOperationException("Dữ liệu tồn kho không hợp lệ: số lượng giữ chỗ phải nằm trong khoảng từ 0 đến tồn thực tế.");
                 balance.QuantityOnHand += line.Quantity;
                 balance.Status = "Available";
                 balance.LastUpdatedAt = DateTime.UtcNow;

@@ -131,10 +131,28 @@ public sealed class InboundWorkflowTests
         Assert.Empty(await db.InventoryBalances.ToListAsync());
         Assert.Empty(await db.InventoryMovements.ToListAsync());
 
+        var corruptBalance = new UI.SmartCFS.Domain.Entities.Inventory.InventoryBalance
+        {
+            CargoId = cargo.Id, LocationId = location.Id,
+            QuantityOnHand = 5, QuantityReserved = 6, Status = "Available"
+        };
+        db.InventoryBalances.Add(corruptBalance);
+        await db.SaveChangesAsync();
+
         var valid = new PutawayInboundReceiptRequest(new[]
         {
             new InboundPutawayLineRequest(cargo.Id, location.Id, 5, "valid putaway")
         });
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.PutawayReceiptAsync(receipt.Id, valid, null, CancellationToken.None));
+        var unchangedCorruptBalance = await db.InventoryBalances.SingleAsync();
+        Assert.Equal(5m, unchangedCorruptBalance.QuantityOnHand);
+        Assert.Equal(6m, unchangedCorruptBalance.QuantityReserved);
+        Assert.Empty(await db.InventoryMovements.ToListAsync());
+
+        db.InventoryBalances.Remove(corruptBalance);
+        await db.SaveChangesAsync();
+
         var stored = await service.PutawayReceiptAsync(receipt.Id, valid, null, CancellationToken.None);
 
         Assert.NotNull(stored);
