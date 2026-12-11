@@ -325,7 +325,8 @@ namespace UI.SmartCFS.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("InvoiceId");
 
-                    b.HasIndex("ServiceChargeId");
+                    b.HasIndex("ServiceChargeId")
+                        .IsUnique();
 
                     b.ToTable("InvoiceDetails");
                 });

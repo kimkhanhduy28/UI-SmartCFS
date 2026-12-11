@@ -93,6 +93,41 @@ public sealed class BillingWorkflowTests
     }
 
     [Fact]
+    public async Task ServiceChargeCannotBeAttachedToMultipleInvoices()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<AppDbContext>().UseSqlite(connection).Options;
+        await using var db = new AppDbContext(options);
+        await db.Database.EnsureCreatedAsync();
+
+        var customer = new Customer { CustomerCode = "CUST-CHARGE-001", CompanyName = "Charge Test Customer" };
+        var serviceType = new ServiceType { ServiceCode = "ST-001", ServiceName = "Storage", Unit = "DAY" };
+        var charge = new ServiceCharge
+        {
+            ChargeCode = "CHG-001",
+            ServiceTypeId = serviceType.Id,
+            CustomerId = customer.Id,
+            Quantity = 1m,
+            UnitPrice = 100m,
+            Subtotal = 100m,
+            TotalAmount = 100m,
+            Currency = "VND",
+            Status = "Invoiced"
+        };
+        var invoice1 = new Invoice { InvoiceNumber = "INV-001", CustomerId = customer.Id, InvoiceDate = DateTime.UtcNow.Date, DueDate = DateTime.UtcNow.Date.AddDays(1), TotalAmount = 100m, Currency = "VND", Status = "Issued" };
+        var invoice2 = new Invoice { InvoiceNumber = "INV-002", CustomerId = customer.Id, InvoiceDate = DateTime.UtcNow.Date, DueDate = DateTime.UtcNow.Date.AddDays(1), TotalAmount = 100m, Currency = "VND", Status = "Issued" };
+        db.AddRange(customer, serviceType, charge, invoice1, invoice2);
+        await db.SaveChangesAsync();
+
+        db.InvoiceDetails.Add(new InvoiceDetail { InvoiceId = invoice1.Id, ServiceChargeId = charge.Id, Description = "Storage", Quantity = 1m, UnitPrice = 100m, Subtotal = 100m, TotalAmount = 100m });
+        await db.SaveChangesAsync();
+
+        db.InvoiceDetails.Add(new InvoiceDetail { InvoiceId = invoice2.Id, ServiceChargeId = charge.Id, Description = "Storage duplicate", Quantity = 1m, UnitPrice = 100m, Subtotal = 100m, TotalAmount = 100m });
+        await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());
+    }
+
+    [Fact]
     public async Task CancelledInvoiceRejectsPaymentWithoutCreatingPayment()
     {
         await using var connection = new SqliteConnection("Data Source=:memory:");

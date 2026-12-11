@@ -630,6 +630,11 @@ public class AppDbContext : DbContext
             .HasIndex(x => x.TransactionReference)
             .IsUnique();
 
+        // A service charge can be billed on only one invoice.
+        modelBuilder.Entity<InvoiceDetail>()
+            .HasIndex(x => x.ServiceChargeId)
+            .IsUnique();
+
         // Documents - Unique indexes
         modelBuilder.Entity<CargoDocument>()
             .HasIndex(x => x.DocumentCode)
