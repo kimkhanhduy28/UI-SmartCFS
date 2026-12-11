@@ -69,7 +69,7 @@ public sealed class BillingService : IBillingService
         if(r.ServiceChargeIds.Distinct().Count()!=r.ServiceChargeIds.Count)throw new InvalidOperationException("Danh sách phí bị trùng.");
         var charges=await _db.ServiceCharges.Where(x=>r.ServiceChargeIds.Contains(x.Id)&&x.CustomerId==r.CustomerId&&x.Status=="Pending").ToListAsync(ct);
         if(charges.Count!=r.ServiceChargeIds.Count)throw new InvalidOperationException("Có phí không tồn tại, khác khách hàng hoặc đã lập hóa đơn.");
-        var subtotal=charges.Sum(x=>x.Subtotal);var tax=Math.Round(subtotal*r.TaxRate/100m,2);
+        var subtotal=charges.Sum(x=>x.Subtotal);var tax=charges.Sum(x=>x.TaxAmount);
         var e=new Invoice { InvoiceNumber=r.InvoiceNumber.Trim(),CustomerId=r.CustomerId,InvoiceDate=r.InvoiceDate,DueDate=r.DueDate,Subtotal=subtotal,TaxAmount=tax,TotalAmount=subtotal+tax,Currency=Currency(r.Currency),Status="Issued",Notes=Clean(r.Notes),CreatedBy=userId };
         await using var tx=await _db.Database.BeginTransactionAsync(ct);
         _db.Invoices.Add(e);
