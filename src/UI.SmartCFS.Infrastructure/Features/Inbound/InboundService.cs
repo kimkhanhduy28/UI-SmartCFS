@@ -105,6 +105,12 @@ public sealed class InboundService : IInboundService
         var number = r.ContainerNumber.Trim().ToUpperInvariant();
         if (await _db.Containers.AnyAsync(x => x.Id != id && x.ContainerNumber == number, ct))
             throw new InvalidOperationException("Số container đã tồn tại.");
+        var hasReceiptHistory = await _db.InboundReceipts.AnyAsync(x => x.ContainerId == id, ct);
+        if (hasReceiptHistory &&
+            (!string.Equals(e.ContainerNumber, number, StringComparison.OrdinalIgnoreCase) ||
+             !string.Equals(e.ContainerType, r.ContainerType.Trim(), StringComparison.Ordinal) ||
+             e.MaxWeight != r.MaxWeight))
+            throw new InvalidOperationException("Không thể thay đổi số hiệu, loại hoặc tải trọng container sau khi đã phát sinh phiếu nhập; hãy tạo container mới.");
         e.ContainerNumber = number; e.ContainerType = r.ContainerType.Trim(); e.MaxWeight = r.MaxWeight;
         e.SealNumber = Clean(r.SealNumber); e.Status = r.Status.Trim(); e.ArrivalDate = r.ArrivalDate;
         await _db.SaveChangesAsync(ct); return ToDto(e);
