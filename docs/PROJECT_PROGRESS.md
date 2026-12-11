@@ -375,3 +375,13 @@ After an inbound receipt exists for a shipment, the bill of lading's number and 
 - Không có log job hoàn tất để đọc cho .NET tại checkpoint này; chưa kết luận test mới pass/fail. Chỉ theo dõi run #579, không tạo run khác.
 - PR #3 HEAD hiện là docs-only commit `eb1cbd97457fc7766c27a5aab68de48bbc91c31f`; source tests được CI #579 kiểm chứng vẫn là `7ef55fd...`. PR Open + Draft, chưa merge.
 - Bước tiếp theo khi tiếp quản: poll run #579; sau khi .NET Build xong xem Test và MySQL integration. Nếu compile/test lỗi, đọc log job rồi sửa đúng lỗi. Nếu PASS, ghi test count từ logs và tiếp tục đóng DoD OCR integration.
+
+
+## Checkpoint – CI #579 phát hiện và sửa assertion history OCR (12/12/2026 UTC+7)
+
+- CI #579 / run `48901004316` xác minh source `7ef55fd15c4a6a3c96f2355f6525135a9a58c5b2`: React PASS; Python OCR PASS; .NET Build PASS (0 warning, 0 error); .NET tests **91 passed, 1 failed / 92 total**; MySQL migration integration bị skip do .NET test fail.
+- Failure duy nhất: `DocumentOcrWorkflowTests.ReviewPersistsContainerArrayAndHistoryShowsReviewedResult`, `KeyNotFoundException` khi đọc JSON property ở assertion history. Build thành công, lỗi nằm trong test serialization/assertion, chưa phải bằng chứng lỗi nghiệp vụ.
+- Nguyên nhân: test serialize anonymous history payload bằng JSON serializer mặc định (giữ PascalCase), trong khi API JSON dùng Web defaults (camelCase). Đã sửa test dùng `new JsonSerializerOptions(JsonSerializerDefaults.Web)` để mô phỏng serialization của ASP.NET Core.
+- Fix commit: `2a9be80bb878e3c1dace011931a955ac823dcfa2` (test-only). Tra cứu workflow runs theo SHA mới ở cả push và pull_request chưa trả run; chưa có bằng chứng CI mới đã trigger. Không dùng CI #579 để xác nhận fix.
+- Không chạy lại React/Python thủ công: source tương ứng không đổi. Khi workflow cho SHA fix xuất hiện, chỉ cần theo dõi job liên quan và MySQL integration (sẽ được chạy sau khi .NET tests pass).
+- PR #3 cần giữ Open + Draft, chưa merge. Bước kế tiếp: xác nhận workflow run cho commit fix; nếu không trigger, kiểm tra event/PR head một lần rồi xử lý nguyên nhân, không poll các run cũ.
