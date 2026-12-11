@@ -83,4 +83,62 @@ public sealed class InboundWorkflowTests
         Assert.Equal(currentCustomer.Id,
             (await db.Shipments.SingleAsync(x => x.Id == shipment.Id)).CustomerId);
     }
+    [Fact]
+    public async Task PutawayRejectsCapacityOverflowWithoutPartiallyWritingStock()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<AppDbContext>().UseSqlite(connection).Options;
+        await using var db = new AppDbContext(options);
+        await db.Database.EnsureCreatedAsync();
+
+        var customer = new Customer { CustomerCode = "CUS-PUT", CompanyName = "Putaway customer" };
+        var shipment = new Shipment { ShipmentCode = "SHIP-PUT", CustomerId = customer.Id, CargoType = "LCL" };
+        var container = new Container { ContainerNumber = "CONT-PUT", ContainerType = "20GP" };
+        var warehouse = new Warehouse { WarehouseCode = "WH-PUT", WarehouseName = "Putaway warehouse" };
+        var zone = new WarehouseZone { WarehouseId = warehouse.Id, ZoneCode = "Z1", ZoneName = "Zone 1" };
+        var location = new WarehouseLocation { ZoneId = zone.Id, LocationCode = "A-01", MaxWeight = 5, MaxVolume = 10 };
+        var cargo = new Cargo
+        {
+            CargoCode = "CARGO-PUT", ShipmentId = shipment.Id, CargoName = "Putaway cargo",
+            Quantity = 10, Unit = "PCS", GrossWeight = 10, Volume = 1
+        };
+        var receipt = new InboundReceipt
+        {
+            ReceiptCode = "RCV-PUT", ShipmentId = shipment.Id, ContainerId = container.Id,
+            ReceivedAt = DateTime.UtcNow, Status = "Pending"
+        };
+        db.AddRange(customer, shipment, container, warehouse, zone, location, cargo, receipt);
+        await db.SaveChangesAsync();
+
+        var service = new InboundService(db);
+        var tooMuch = new PutawayInboundReceiptRequest(new[]
+        {
+            new InboundPutawayLineRequest(cargo.Id, location.Id, 6, "over capacity")
+        });
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.PutawayReceiptAsync(receipt.Id, tooMuch, null, CancellationToken.None));
+
+        Assert.Equal("Pending", (await db.InboundReceipts.SingleAsync(x => x.Id == receipt.Id)).Status);
+        Assert.Empty(await db.InventoryBalances.ToListAsync());
+        Assert.Empty(await db.InventoryMovements.ToListAsync());
+
+        var valid = new PutawayInboundReceiptRequest(new[]
+        {
+            new InboundPutawayLineRequest(cargo.Id, location.Id, 5, "valid putaway")
+        });
+        var stored = await service.PutawayReceiptAsync(receipt.Id, valid, null, CancellationToken.None);
+
+        Assert.NotNull(stored);
+        Assert.Equal("Stored", stored.Status);
+        Assert.Equal(5m, (await db.InventoryBalances.SingleAsync()).QuantityOnHand);
+        Assert.Equal(1, await db.InventoryMovements.CountAsync(x => x.MovementType == "IN"));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.PutawayReceiptAsync(receipt.Id, valid, null, CancellationToken.None));
+        Assert.Equal(5m, (await db.InventoryBalances.SingleAsync()).QuantityOnHand);
+        Assert.Equal(1, await db.InventoryMovements.CountAsync(x => x.MovementType == "IN"));
+    }
+
 }
