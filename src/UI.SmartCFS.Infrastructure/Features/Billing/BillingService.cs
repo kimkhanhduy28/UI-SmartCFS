@@ -65,14 +65,17 @@ public sealed class BillingService : IBillingService
     {
         Code(r.InvoiceNumber);
         await using var tx = await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
-        if(r.DueDate<r.InvoiceDate||r.ServiceChargeIds is null||r.ServiceChargeIds.Count==0)throw new InvalidOperationException("Ngày hạn, thuế suất hoặc danh sách phí không hợp lệ.");
+        if(r.DueDate<r.InvoiceDate||r.ServiceChargeIds is null||r.ServiceChargeIds.Count==0)throw new InvalidOperationException("Ngày hạn hoặc danh sách phí không hợp lệ.");
         if(!await _db.Customers.AnyAsync(x=>x.Id==r.CustomerId,ct))throw new InvalidOperationException("Khách hàng không tồn tại.");
         if(await _db.Invoices.AnyAsync(x=>x.InvoiceNumber==r.InvoiceNumber.Trim(),ct))throw new InvalidOperationException("Số hóa đơn đã tồn tại.");
         if(r.ServiceChargeIds.Distinct().Count()!=r.ServiceChargeIds.Count)throw new InvalidOperationException("Danh sách phí bị trùng.");
         var charges=await _db.ServiceCharges.Where(x=>r.ServiceChargeIds.Contains(x.Id)&&x.CustomerId==r.CustomerId&&x.Status=="Pending").ToListAsync(ct);
         if(charges.Count!=r.ServiceChargeIds.Count)throw new InvalidOperationException("Có phí không tồn tại, khác khách hàng hoặc đã lập hóa đơn.");
+        var invoiceCurrency=Currency(r.Currency);
+        if(charges.Any(x=>!string.Equals(x.Currency,invoiceCurrency,StringComparison.OrdinalIgnoreCase)))
+            throw new InvalidOperationException("Tiền tệ của hóa đơn phải trùng với tiền tệ của tất cả khoản phí.");
         var subtotal=charges.Sum(x=>x.Subtotal);var tax=charges.Sum(x=>x.TaxAmount);
-        var e=new Invoice { InvoiceNumber=r.InvoiceNumber.Trim(),CustomerId=r.CustomerId,InvoiceDate=r.InvoiceDate,DueDate=r.DueDate,Subtotal=subtotal,TaxAmount=tax,TotalAmount=subtotal+tax,Currency=Currency(r.Currency),Status="Issued",Notes=Clean(r.Notes),CreatedBy=userId };
+        var e=new Invoice { InvoiceNumber=r.InvoiceNumber.Trim(),CustomerId=r.CustomerId,InvoiceDate=r.InvoiceDate,DueDate=r.DueDate,Subtotal=subtotal,TaxAmount=tax,TotalAmount=subtotal+tax,Currency=invoiceCurrency,Status="Issued",Notes=Clean(r.Notes),CreatedBy=userId };
         _db.Invoices.Add(e);
         foreach(var ch in charges){_db.InvoiceDetails.Add(new InvoiceDetail{InvoiceId=e.Id,ServiceChargeId=ch.Id,Description=ch.Description??"Phí dịch vụ",Quantity=ch.Quantity,UnitPrice=ch.UnitPrice,Subtotal=ch.Subtotal,TaxAmount=ch.TaxAmount,TotalAmount=ch.TotalAmount});ch.Status="Invoiced";}
         await _db.SaveChangesAsync(ct);await tx.CommitAsync(ct);
@@ -90,9 +93,11 @@ public sealed class BillingService : IBillingService
         if(r.Amount<=0||string.IsNullOrWhiteSpace(r.PaymentMethod)||string.IsNullOrWhiteSpace(r.TransactionReference))throw new InvalidOperationException("Thông tin thanh toán không hợp lệ.");
         var invoice=await _db.Invoices.FirstOrDefaultAsync(x=>x.Id==invoiceId,ct)??throw new InvalidOperationException("Hóa đơn không tồn tại.");
         if(invoice.Status is "Paid" or "Cancelled")throw new InvalidOperationException("Hóa đơn không nhận thêm thanh toán.");
+        if(!string.Equals(Currency(r.Currency),invoice.Currency,StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("Tiền tệ thanh toán phải trùng với tiền tệ của hóa đơn.");
         if(r.Amount>invoice.TotalAmount-invoice.PaidAmount)throw new InvalidOperationException("Số tiền thanh toán vượt dư nợ.");
         if(await _db.Payments.AnyAsync(x=>x.PaymentCode==r.PaymentCode.Trim()||x.TransactionReference==r.TransactionReference.Trim(),ct))throw new InvalidOperationException("Mã thanh toán hoặc mã giao dịch đã tồn tại.");
-        var e=new Payment{PaymentCode=r.PaymentCode.Trim(),InvoiceId=invoiceId,Amount=r.Amount,PaymentMethod=r.PaymentMethod.Trim(),TransactionReference=r.TransactionReference.Trim(),Currency=Currency(r.Currency),Status="Completed",PaymentDate=r.PaymentDate,ReceivedBy=userId,Notes=Clean(r.Notes)};
+        var e=new Payment{PaymentCode=r.PaymentCode.Trim(),InvoiceId=invoiceId,Amount=r.Amount,PaymentMethod=r.PaymentMethod.Trim(),TransactionReference=r.TransactionReference.Trim(),Currency=invoice.Currency,Status="Completed",PaymentDate=r.PaymentDate,ReceivedBy=userId,Notes=Clean(r.Notes)};
         _db.Payments.Add(e);invoice.PaidAmount+=r.Amount;invoice.Status=invoice.PaidAmount>=invoice.TotalAmount?"Paid":"PartiallyPaid";invoice.UpdatedAt=DateTime.UtcNow;
         await _db.SaveChangesAsync(ct);await tx.CommitAsync(ct);
         return new(e.Id,e.PaymentCode,e.InvoiceId,e.Amount,e.PaymentMethod,e.TransactionReference,e.Currency,e.Status,e.PaymentDate,e.ReceivedBy,e.Notes);
