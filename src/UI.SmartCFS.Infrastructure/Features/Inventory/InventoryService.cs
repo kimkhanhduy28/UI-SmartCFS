@@ -61,6 +61,42 @@ public sealed class InventoryService : IInventoryService
         if (r.ToLocationId.HasValue && !await _db.WarehouseLocations.AnyAsync(x => x.Id == r.ToLocationId && x.IsActive, ct))
             throw new InvalidOperationException("Vị trí đích không tồn tại hoặc đã ngừng hoạt động.");
 
+        if (r.ToLocationId.HasValue)
+        {
+            var target = await _db.WarehouseLocations.AsNoTracking()
+                .Where(x => x.Id == r.ToLocationId.Value)
+                .Select(x => new { x.MaxWeight, x.MaxVolume })
+                .SingleAsync(ct);
+            var occupied = await (from balance in _db.InventoryBalances.AsNoTracking()
+                                  join item in _db.Cargoes.AsNoTracking() on balance.CargoId equals item.Id
+                                  where balance.LocationId == r.ToLocationId.Value
+                                  select new
+                                  {
+                                      Weight = item.Quantity > 0 ? (item.GrossWeight ?? 0m) / item.Quantity * balance.QuantityOnHand : 0m,
+                                      Volume = item.Quantity > 0 ? (item.Volume ?? 0m) / item.Quantity * balance.QuantityOnHand : 0m
+                                  }).ToListAsync(ct);
+            var incomingWeight = cargo.Quantity > 0 ? (cargo.GrossWeight ?? 0m) / cargo.Quantity * r.Quantity : 0m;
+            var incomingVolume = cargo.Quantity > 0 ? (cargo.Volume ?? 0m) / cargo.Quantity * r.Quantity : 0m;
+            var currentWeight = occupied.Sum(x => x.Weight);
+            var currentVolume = occupied.Sum(x => x.Volume);
+            if (r.MovementType.Trim().Equals("TRANSFER", StringComparison.OrdinalIgnoreCase) && r.FromLocationId.HasValue)
+            {
+                var sourceBalance = await _db.InventoryBalances.AsNoTracking()
+                    .FirstOrDefaultAsync(x => x.CargoId == r.CargoId && x.LocationId == r.FromLocationId.Value, ct);
+                var movedWeight = cargo.Quantity > 0 ? (cargo.GrossWeight ?? 0m) / cargo.Quantity * r.Quantity : 0m;
+                var movedVolume = cargo.Quantity > 0 ? (cargo.Volume ?? 0m) / cargo.Quantity * r.Quantity : 0m;
+                if (sourceBalance is not null)
+                {
+                    currentWeight -= movedWeight;
+                    currentVolume -= movedVolume;
+                }
+            }
+            if (target.MaxWeight.HasValue && currentWeight + incomingWeight > target.MaxWeight.Value)
+                throw new InvalidOperationException("Vượt quá sức chứa trọng lượng tối đa của vị trí đích.");
+            if (target.MaxVolume.HasValue && currentVolume + incomingVolume > target.MaxVolume.Value)
+                throw new InvalidOperationException("Vượt quá sức chứa thể tích tối đa của vị trí đích.");
+        }
+
         await using var tx = await _db.Database.BeginTransactionAsync(ct);
         InventoryBalance? source = null;
         if (r.FromLocationId.HasValue)
