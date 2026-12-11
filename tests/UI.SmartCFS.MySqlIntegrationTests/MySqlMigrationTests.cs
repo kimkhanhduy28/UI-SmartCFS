@@ -30,7 +30,7 @@ public sealed class MySqlMigrationTests
             "IX_InventoryCountDetails_InventoryCountId_CargoId_LocationId");
 
         Assert.Equal(1, countCodeIndex);
-        Assert.Equal(1, countLineIndex);
+        Assert.Equal(3, countLineIndex); // One metadata row per indexed column.
 
         // A second migration pass must be idempotent and leave the same migration history.
         await db.Database.MigrateAsync();
