@@ -5,6 +5,7 @@ import axios from 'axios'
 import type { ColumnsType } from 'antd/es/table'
 import MasterDataPage from './modules/master-data/MasterDataPage'
 import InboundPage from './modules/inbound/InboundPage'
+import CargoTraceabilityPanel from './modules/inbound/CargoTraceabilityPanel'
 import InventoryPage from './modules/inventory/InventoryPage'
 import InspectionPage from './modules/inspection/InspectionPage'
 import OutboundPage from './modules/outbound/OutboundPage'
@@ -23,6 +24,7 @@ const menuItems = [
   { key: 'dashboard', icon: <DashboardOutlined />, label: 'Tổng quan' },
   { key: 'master', icon: <HomeOutlined />, label: 'Danh mục kho' },
   { key: 'inbound', icon: <BoxPlotOutlined />, label: 'Nhập hàng' },
+  { key: 'traceability', icon: <SearchOutlined />, label: 'Truy vết cargo' },
   { key: 'inventory', icon: <AppstoreOutlined />, label: 'Tồn kho' },
   { key: 'inspection', icon: <FileProtectOutlined />, label: 'Kiểm tra hàng' },
   { key: 'outbound', icon: <TruckOutlined />, label: 'Xuất hàng' },
@@ -110,7 +112,7 @@ function Dashboard({ session, onLogout }: { session: UserSession; onLogout: () =
         <Space><Button type="text" icon={<BellOutlined />} /><Avatar icon={<UserOutlined />} /><span className="user-name">{session.fullName || session.username}</span><Button type="text" icon={<LogoutOutlined />} onClick={onLogout}>Thoát</Button></Space>
       </Layout.Header>
       <Layout.Content className="content">
-        {selected === 'master' ? <MasterDataPage client={client} /> : selected === 'inbound' ? <InboundPage client={client} /> : selected === 'inventory' ? <InventoryPage client={client} /> : selected === 'inspection' ? <InspectionPage client={client} /> : selected === 'outbound' ? <OutboundPage client={client} /> : selected === 'documents' ? <DocumentsPage client={client} /> : selected === 'billing' ? <BillingPage client={client} /> : selected === 'ai' ? <AIPage client={client} /> : selected === 'settings' ? <IdentityAdminPage client={client} /> : selected === 'reports' ? <ReportsPage client={client} /> : selected === 'dashboard' ? <>
+        {selected === 'master' ? <MasterDataPage client={client} /> : selected === 'inbound' ? <InboundPage client={client} /> : selected === 'traceability' ? <CargoTraceabilityPanel client={client} /> : selected === 'inventory' ? <InventoryPage client={client} /> : selected === 'inspection' ? <InspectionPage client={client} /> : selected === 'outbound' ? <OutboundPage client={client} /> : selected === 'documents' ? <DocumentsPage client={client} /> : selected === 'billing' ? <BillingPage client={client} /> : selected === 'ai' ? <AIPage client={client} /> : selected === 'settings' ? <IdentityAdminPage client={client} /> : selected === 'reports' ? <ReportsPage client={client} /> : selected === 'dashboard' ? <>
           <div className="welcome"><div><Typography.Title level={2}>Xin chào, {session.fullName || session.username}</Typography.Title><Typography.Text type="secondary">Trung tâm vận hành kho CFS · Theo dõi và điều phối nghiệp vụ</Typography.Text></div><Button type="primary" icon={<SearchOutlined />} onClick={() => void loadModule('inventory')}>Tra cứu tồn kho</Button></div>
           <Row gutter={[16,16]}>
             <Col xs={24} sm={12} xl={6}><Card><Statistic title="Phân hệ có màn hình nghiệp vụ riêng" value={10} suffix="/ 10" /></Card></Col>
