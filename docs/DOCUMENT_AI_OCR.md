@@ -71,3 +71,17 @@ For a saved document, staff can edit extracted field values and persist the revi
 - This is an OCR review action only. It does not create a shipment, receipt, cargo record, or inventory movement.
 
 Validation remains pending: the .NET solution, React build, Python dependency installation, and a real sample OCR run have not yet been verified on the user's Windows environment or CI.
+
+
+## OCR-to-warehouse reconciliation (read-only)
+
+After a staff member saves a reviewed OCR result, the document screen can request a reconciliation preview:
+
+- `GET /api/documents/{id}/ocr-history/{requestId}/reconciliation`
+- Confirms the OCR request belongs to the document and the result has review status `Reviewed`.
+- Looks up an exact Bill of Lading number against existing B/L and Shipment records.
+- Looks up recognized container numbers against the existing Container master list.
+- Returns the document's linked Shipment, matched records, and warnings when matches are missing or point to a different shipment.
+- This endpoint is read-only. It does not create or update Shipment, BillOfLading, Container, Cargo, InboundReceipt, InventoryBalance, or InventoryMovement.
+
+The next workflow step is a staff-confirmed inbound draft that uses only selected matches, followed by physical quantity inspection. Stock must not be posted from declared OCR quantities.
