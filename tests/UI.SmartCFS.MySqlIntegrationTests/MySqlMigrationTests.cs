@@ -308,7 +308,7 @@ public sealed class MySqlMigrationTests
             x => x.CargoId == cargoId && x.LocationId == targetLocationId);
         Assert.Equal(4m, source.QuantityOnHand);
         Assert.Equal(0m, source.QuantityReserved);
-        Assert.Equal(6m, source.QuantityAvailable);
+        Assert.Equal(4m, source.QuantityAvailable);
         Assert.Equal(6m, destination.QuantityOnHand);
         Assert.Equal(0m, destination.QuantityReserved);
         Assert.Equal(6m, destination.QuantityAvailable);
