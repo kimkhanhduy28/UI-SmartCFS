@@ -18,10 +18,8 @@ public sealed class IdentityManagementController : ControllerBase
     }
 
     [HttpGet("users")]
-    public async Task<IActionResult> GetUsers(CancellationToken cancellationToken)
-    {
-        return Ok(await _identityService.GetUsersAsync(cancellationToken));
-    }
+    public async Task<IActionResult> GetUsers(CancellationToken cancellationToken) =>
+        Ok(await _identityService.GetUsersAsync(cancellationToken));
 
     [HttpPatch("users/{userId:guid}/status")]
     public async Task<IActionResult> SetUserStatus(
@@ -29,8 +27,19 @@ public sealed class IdentityManagementController : ControllerBase
         [FromBody] SetUserStatusRequest request,
         CancellationToken cancellationToken)
     {
-        await _identityService.SetUserStatusAsync(userId, request.IsActive, cancellationToken);
-        return NoContent();
+        try
+        {
+            await _identityService.SetUserStatusAsync(userId, request.IsActive, cancellationToken);
+            return NoContent();
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return NotFound(new { message = ex.Message });
+        }
+        catch (InvalidOperationException ex)
+        {
+            return Conflict(new { message = ex.Message });
+        }
     }
 
     [HttpPut("users/{userId:guid}/roles")]
@@ -39,21 +48,28 @@ public sealed class IdentityManagementController : ControllerBase
         [FromBody] SetUserRolesRequest request,
         CancellationToken cancellationToken)
     {
-        await _identityService.SetUserRolesAsync(userId, request.RoleIds, cancellationToken);
-        return NoContent();
+        try
+        {
+            await _identityService.SetUserRolesAsync(userId, request.RoleIds, cancellationToken);
+            return NoContent();
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return NotFound(new { message = ex.Message });
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
     }
 
     [HttpGet("roles")]
-    public async Task<IActionResult> GetRoles(CancellationToken cancellationToken)
-    {
-        return Ok(await _identityService.GetRolesAsync(cancellationToken));
-    }
+    public async Task<IActionResult> GetRoles(CancellationToken cancellationToken) =>
+        Ok(await _identityService.GetRolesAsync(cancellationToken));
 
     [HttpGet("permissions")]
-    public async Task<IActionResult> GetPermissions(CancellationToken cancellationToken)
-    {
-        return Ok(await _identityService.GetPermissionsAsync(cancellationToken));
-    }
+    public async Task<IActionResult> GetPermissions(CancellationToken cancellationToken) =>
+        Ok(await _identityService.GetPermissionsAsync(cancellationToken));
 
     [HttpPut("roles/{roleId:guid}/permissions")]
     public async Task<IActionResult> SetRolePermissions(
@@ -61,7 +77,18 @@ public sealed class IdentityManagementController : ControllerBase
         [FromBody] SetRolePermissionsRequest request,
         CancellationToken cancellationToken)
     {
-        await _identityService.SetRolePermissionsAsync(roleId, request.PermissionIds, cancellationToken);
-        return NoContent();
+        try
+        {
+            await _identityService.SetRolePermissionsAsync(roleId, request.PermissionIds, cancellationToken);
+            return NoContent();
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return NotFound(new { message = ex.Message });
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
     }
 }
