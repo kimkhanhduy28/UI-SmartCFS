@@ -1,3 +1,4 @@
+using System.Data;
 using System.Security.Claims;
 using Microsoft.EntityFrameworkCore;
 using UI.SmartCFS.Application.Features.Inbound.DTOs;
@@ -209,7 +210,7 @@ public sealed class InboundService : IInboundService
         if (request.Lines.GroupBy(x => new { x.CargoId, x.LocationId }).Any(g => g.Count() > 1))
             throw new InvalidOperationException("Không được trùng hàng hóa và vị trí trong cùng phiếu.");
         
-        await using var tx = await _db.Database.BeginTransactionAsync(ct);
+        await using var tx = await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
         foreach (var line in request.Lines)
         {
             var cargo = await _db.Cargoes.FirstOrDefaultAsync(x => x.Id == line.CargoId && x.ShipmentId == receipt.ShipmentId, ct)
