@@ -1,0 +1,49 @@
+# Project Progress — U&I Smart CFS
+
+> Updated: 2026-12-11  
+> Branch: `feature/identity-auth`  
+> Overall source-code progress estimate: **35%** (not an acceptance or production-readiness score).
+
+## How the percentage is estimated
+
+The estimate is a planning indicator based on visible implementation breadth. A feature is not considered verified merely because a screen or API contract exists. Build, automated tests, and end-to-end workflow checks are still required before raising the score.
+
+| Workstream | Current state | Next acceptance evidence |
+|---|---|---|
+| Repository and architecture | Base solution and modular structure present | Clean restore/build |
+| Identity and access | Authentication and role/permission foundations present | Login, authorization and negative permission tests |
+| Master data | Frontend page and API integration present | CRUD integration tests and validation |
+| Inbound | Shipment/container/BOL/receipt/cargo screens; receipt putaway API added | Verify DTO mapping, transactional putaway and duplicate prevention |
+| Inventory | Balance/movement UI and count workflow UI present | Verify movement DTOs, count approval and stock invariants |
+| Inspection | Backend foundation present; frontend workflow incomplete | Inspection/discrepancy/hold end-to-end flow |
+| Outbound | Backend foundation present; frontend workflow incomplete | Reserve, pick, inspect, release and handover flow |
+| Documents | Backend metadata foundation present; frontend workflow incomplete | Upload/storage, verification and version lifecycle |
+| Billing | Backend foundation present; frontend workflow incomplete | Rate calculation, invoice and payment reconciliation |
+| AI | Request/result/alert lifecycle foundation; no inference integration | Model/provider integration and evaluation |
+| Audit and reports | Audit foundation present; reporting UI incomplete | Audit coverage and operational report validation |
+| Quality and delivery | CI workflow file present; latest successful run not confirmed | Green backend/frontend CI, integration tests, security review |
+
+## Immediate priority: warehouse operations
+
+1. Master data: warehouses, zones, locations and capacity rules.
+2. Cargo and inbound receipt validation.
+3. Putaway: assign received cargo to warehouse locations and update stock atomically.
+4. Stock: on-hand, reserved, available and movement ledger.
+5. Transfers: source/destination validation and atomic stock movement.
+6. Counting: system snapshot, actual count, variance approval and adjustment ledger.
+7. Outbound: reservation, picking, inspection, release and handover.
+8. Traceability: search by cargo, shipment, receipt, location and reference.
+
+## Quality gates before calling a module complete
+
+- Backend and frontend build pass.
+- DTOs, routes and UI payloads match exactly.
+- Invalid quantities and unavailable stock are rejected.
+- Multi-step stock changes are transactional.
+- Duplicate submissions do not create duplicate stock movements.
+- Authorization is tested for allowed and denied roles.
+- Integration tests cover the complete business workflow.
+
+## Current caveat
+
+The progress bar shown on the dashboard is an estimate of implementation breadth only. It must not be interpreted as a verified percentage of working or production-ready functionality. The repository's CI status and end-to-end behavior have not yet been confirmed for the latest changes.
