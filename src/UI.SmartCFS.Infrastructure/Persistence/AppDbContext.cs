@@ -200,6 +200,19 @@ public class AppDbContext : DbContext
             .HasForeignKey(x => x.ToLocationId)
             .OnDelete(DeleteBehavior.Restrict);
 
+        // Inventory count identifiers and lines must be unique at the database boundary.
+        modelBuilder.Entity<InventoryCount>()
+            .Property(x => x.CountCode)
+            .HasMaxLength(50);
+
+        modelBuilder.Entity<InventoryCount>()
+            .HasIndex(x => x.CountCode)
+            .IsUnique();
+
+        modelBuilder.Entity<InventoryCountDetail>()
+            .HasIndex(x => new { x.InventoryCountId, x.CargoId, x.LocationId })
+            .IsUnique();
+
         // InventoryCount - Warehouse
         modelBuilder.Entity<InventoryCount>()
             .HasOne<Warehouse>()
