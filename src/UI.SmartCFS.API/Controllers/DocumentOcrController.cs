@@ -85,7 +85,7 @@ public sealed class DocumentOcrController : ControllerBase
     public async Task<IActionResult> GetOcrHistory(Guid id, CancellationToken ct)
     {
         if (await _documents.GetDocumentAsync(id, ct) is null) return NotFound();
-        var marker = id.ToString();
+        var marker = $"\"documentId\":\"{id:D}\"";
         var requests = await _db.AIRequests.AsNoTracking()
             .Where(x => x.TaskType == "DocumentOCR" && x.InputData != null && x.InputData.Contains(marker))
             .OrderByDescending(x => x.RequestedAt)
@@ -191,7 +191,7 @@ public sealed class DocumentOcrController : ControllerBase
 
         var request = await _db.AIRequests.AsNoTracking().FirstOrDefaultAsync(x =>
             x.Id == requestId && x.TaskType == "DocumentOCR" && x.InputData != null &&
-            x.InputData.Contains(id.ToString()), ct);
+            x.InputData.Contains($"\"documentId\":\"{id:D}\""), ct);
         if (request is null) return NotFound(new { message = "Không tìm thấy lần OCR thuộc hồ sơ này." });
 
         var savedResult = await _db.AIResults.AsNoTracking()
@@ -278,7 +278,7 @@ public sealed class DocumentOcrController : ControllerBase
 
         var request = await _db.AIRequests.AsNoTracking().FirstOrDefaultAsync(x =>
             x.Id == requestId && x.TaskType == "DocumentOCR" && x.InputData != null &&
-            x.InputData.Contains(id.ToString()), ct);
+            x.InputData.Contains($"\"documentId\":\"{id:D}\""), ct);
         if (request is null) return NotFound(new { message = "Không tìm thấy lần OCR thuộc hồ sơ này." });
 
         var result = await _db.AIResults.AsNoTracking()
