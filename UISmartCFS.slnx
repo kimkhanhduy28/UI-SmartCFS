@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/UI.SmartCFS.API/UI.SmartCFS.API.csproj" />
+    <Project Path="src/UI.SmartCFS.Application/UI.SmartCFS.Application.csproj" />
+    <Project Path="src/UI.SmartCFS.Domain/UI.SmartCFS.Domain.csproj" />
+    <Project Path="src/UI.SmartCFS.Infrastructure/UI.SmartCFS.Infrastructure.csproj" />
+  </Folder>
+</Solution>
