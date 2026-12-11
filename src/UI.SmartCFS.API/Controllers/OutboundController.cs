@@ -23,7 +23,7 @@ public sealed class OutboundController : ControllerBase
     { try { return Ok(await _service.CreateOrderAsync(r, CurrentUserId, ct)); } catch (InvalidOperationException e) { return Conflict(new { message = e.Message }); } }
     [HttpPatch("orders/{id:guid}/status")]
     public async Task<IActionResult> UpdateOrderStatus(Guid id, [FromBody] string status, CancellationToken ct)
-    { try { var x = await _service.UpdateOrderStatusAsync(id, status, ct); return x is null ? NotFound() : Ok(x); } catch (InvalidOperationException e) { return Conflict(new { message = e.Message }); } }
+    { try { var x = await _service.UpdateOrderStatusAsync(id, status, CurrentUserId, ct); return x is null ? NotFound() : Ok(x); } catch (InvalidOperationException e) { return Conflict(new { message = e.Message }); } }
 
     [HttpGet("picking-tasks")]
     public async Task<IActionResult> GetPickingTasks([FromQuery] Guid? orderId, [FromQuery] string? status, CancellationToken ct) =>
