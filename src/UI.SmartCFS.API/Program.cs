@@ -3,6 +3,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using UI.SmartCFS.Application.Features.Identity.Interfaces;
 using UI.SmartCFS.Infrastructure.Features.Identity;
+using UI.SmartCFS.Application.Features.MasterData.Interfaces;
+using UI.SmartCFS.Infrastructure.Features.MasterData;
 using UI.SmartCFS.Infrastructure.Persistence;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -19,6 +21,7 @@ builder.Services.AddDbContext<AppDbContext>(options =>
 
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IIdentityManagementService, IdentityManagementService>();
+builder.Services.AddScoped<IMasterDataService, MasterDataService>();
 
 var jwtKey = builder.Configuration["Jwt:Key"]
     ?? throw new InvalidOperationException("Thiếu cấu hình Jwt:Key.");
