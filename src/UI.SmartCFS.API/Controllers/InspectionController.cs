@@ -8,7 +8,7 @@ namespace UI.SmartCFS.API.Controllers;
 
 [ApiController]
 [Route("api/inspection")]
-[Authorize]
+[Authorize(Roles = "ADMIN,MANAGER,STAFF")]
 public sealed class InspectionController : ControllerBase
 {
     private readonly IInspectionService _service;
