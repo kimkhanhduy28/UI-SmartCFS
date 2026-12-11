@@ -34,6 +34,10 @@ The estimate is a planning indicator based on visible implementation breadth. A 
 7. Outbound: reservation, picking, inspection, release and handover.
 8. Traceability: search by cargo, shipment, receipt, location and reference.
 
+## MySQL deployment preflight
+
+Before applying `20261212000000_InventoryCountUniqueness` to an existing database, run `scripts/preflight_inventory_count_uniqueness.sql`. It reports duplicate count codes, count codes longer than 50 characters, and duplicate cargo/location lines within a count sheet. The script is read-only; operators must reconcile any returned records and preserve the inventory audit trail before migration. A clean-database CI migration pass does not prove an existing production database is free of these conflicts.
+
 ## Quality gates before calling a module complete
 
 - Backend and frontend build pass.
