@@ -142,4 +142,54 @@ public sealed class InboundWorkflowTests
         Assert.Equal(1, await db.InventoryMovements.CountAsync(x => x.MovementType == "IN"));
     }
 
+
+    [Fact]
+    public async Task CargoWithHoldCannotBeDeletedMovedOrHaveQuantityChanged()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<AppDbContext>().UseSqlite(connection).Options;
+        await using var db = new AppDbContext(options);
+        await db.Database.EnsureCreatedAsync();
+
+        var customer = new Customer { CustomerCode = "CUS-HOLD", CompanyName = "Hold customer" };
+        var otherCustomer = new Customer { CustomerCode = "CUS-HOLD-2", CompanyName = "Other customer" };
+        var shipment = new Shipment { ShipmentCode = "SHIP-HOLD", CustomerId = customer.Id, CargoType = "LCL" };
+        var otherShipment = new Shipment { ShipmentCode = "SHIP-HOLD-2", CustomerId = otherCustomer.Id, CargoType = "LCL" };
+        var cargo = new Cargo
+        {
+            CargoCode = "CARGO-HOLD", ShipmentId = shipment.Id, CargoName = "Held cargo",
+            Quantity = 10, Unit = "PCS"
+        };
+        var hold = new CargoHold
+        {
+            HoldCode = "HOLD-CARGO-1", CargoId = cargo.Id,
+            HoldReason = "Quality review", Status = "Active"
+        };
+        db.AddRange(customer, otherCustomer, shipment, otherShipment, cargo, hold);
+        await db.SaveChangesAsync();
+
+        var service = new InboundService(db);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.DeleteCargoAsync(cargo.Id, CancellationToken.None));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.UpdateCargoAsync(
+                cargo.Id,
+                new UpdateCargoRequest(cargo.CargoCode, otherShipment.Id, cargo.CargoName, null, null,
+                    cargo.Quantity, cargo.Unit, cargo.GrossWeight, cargo.Volume),
+                CancellationToken.None));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.UpdateCargoAsync(
+                cargo.Id,
+                new UpdateCargoRequest(cargo.CargoCode, shipment.Id, cargo.CargoName, null, null,
+                    cargo.Quantity + 1, cargo.Unit, cargo.GrossWeight, cargo.Volume),
+                CancellationToken.None));
+
+        Assert.True(await db.Cargoes.AnyAsync(x => x.Id == cargo.Id));
+        Assert.True(await db.CargoHolds.AnyAsync(x => x.Id == hold.Id && x.Status == "Active"));
+    }
+
 }
