@@ -81,6 +81,8 @@ public sealed class MasterDataService : IMasterDataService
         var code = r.WarehouseCode.Trim();
         if (await _db.Warehouses.AnyAsync(x => x.Id != id && x.WarehouseCode == code, ct))
             throw new InvalidOperationException("Mã kho đã tồn tại.");
+        if (!r.IsActive && await _db.WarehouseZones.AnyAsync(x => x.WarehouseId == id && x.IsActive, ct))
+            throw new InvalidOperationException("Hãy ngừng hoạt động các khu vực và vị trí trước khi ngừng kho.");
         e.WarehouseCode = code; e.WarehouseName = r.WarehouseName.Trim(); e.Address = Clean(r.Address);
         e.Description = Clean(r.Description); e.TotalArea = r.TotalArea; e.IsActive = r.IsActive;
         e.UpdatedAt = DateTime.UtcNow; await _db.SaveChangesAsync(ct); return ToDto(e);
@@ -109,8 +111,8 @@ public sealed class MasterDataService : IMasterDataService
     public async Task<WarehouseZoneDto> CreateWarehouseZoneAsync(CreateWarehouseZoneRequest r, CancellationToken ct)
     {
         ValidateCodeAndName(r.ZoneCode, r.ZoneName);
-        if (!await _db.Warehouses.AnyAsync(x => x.Id == r.WarehouseId, ct))
-            throw new InvalidOperationException("Kho không tồn tại.");
+        if (!await _db.Warehouses.AnyAsync(x => x.Id == r.WarehouseId && x.IsActive, ct))
+            throw new InvalidOperationException("Kho không tồn tại hoặc đã ngừng hoạt động.");
         var code = r.ZoneCode.Trim();
         if (await _db.WarehouseZones.AnyAsync(x => x.WarehouseId == r.WarehouseId && x.ZoneCode == code, ct))
             throw new InvalidOperationException("Mã khu vực đã tồn tại trong kho.");
@@ -131,6 +133,8 @@ public sealed class MasterDataService : IMasterDataService
         if (await _db.WarehouseZones.AnyAsync(x => x.Id != id && x.WarehouseId == r.WarehouseId && x.ZoneCode == code, ct))
             throw new InvalidOperationException("Mã khu vực đã tồn tại trong kho.");
         e.WarehouseId = r.WarehouseId; e.ZoneCode = code; e.ZoneName = r.ZoneName.Trim();
+        if (!r.IsActive && await _db.WarehouseLocations.AnyAsync(x => x.ZoneId == id && x.IsActive, ct))
+            throw new InvalidOperationException("Hãy ngừng hoạt động các vị trí thuộc khu vực trước.");
         e.Description = Clean(r.Description); e.IsActive = r.IsActive;
         await _db.SaveChangesAsync(ct); return await GetZoneDtoAsync(id, ct);
     }
@@ -158,8 +162,8 @@ public sealed class MasterDataService : IMasterDataService
     {
         ValidateCode(r.LocationCode);
         ValidateCapacity(r.MaxWeight, r.MaxVolume);
-        if (!await _db.WarehouseZones.AnyAsync(x => x.Id == r.ZoneId, ct))
-            throw new InvalidOperationException("Khu vực không tồn tại.");
+        if (!await _db.WarehouseZones.AnyAsync(x => x.Id == r.ZoneId && x.IsActive && x.Warehouse.IsActive, ct))
+            throw new InvalidOperationException("Khu vực hoặc kho không tồn tại/đã ngừng hoạt động.");
         var code = r.LocationCode.Trim();
         if (await _db.WarehouseLocations.AnyAsync(x => x.ZoneId == r.ZoneId && x.LocationCode == code, ct))
             throw new InvalidOperationException("Mã vị trí đã tồn tại trong khu vực.");
