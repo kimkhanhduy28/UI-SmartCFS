@@ -13,6 +13,10 @@ type OcrResult = {
   fullText: string
   reviewRequired: boolean
   engine: string
+  extractionProvider?: 'rules' | 'openai'
+  extractionModel?: string | null
+  confidenceByField?: Record<string, number | null>
+  warnings?: string[]
 }
 type OcrHistoryItem = {
   id: string
@@ -141,12 +145,14 @@ export default function DocumentOcrPanel({ client, selectedDocumentId }: { clien
     </Button>
     {result && <>
       <Alert style={{ marginTop: 16 }} type="warning" showIcon message="Kết quả AI cần được nhân viên kiểm tra trước khi sử dụng." />
+      {(result.warnings ?? []).map((warning, index) => <Alert key={index} style={{ marginTop: 8 }} type="warning" showIcon message={warning} />)
       <Descriptions bordered size="small" column={{ xs: 1, sm: 2 }} style={{ marginTop: 12 }}>
         <Descriptions.Item label="Tệp">{result.fileName}</Descriptions.Item>
         <Descriptions.Item label="Loại chứng từ"><Tag color="blue">{result.documentType}</Tag></Descriptions.Item>
         <Descriptions.Item label="Độ tin cậy phân loại">{Math.round(result.documentTypeConfidence * 100)}%</Descriptions.Item>
         <Descriptions.Item label="Số trang">{result.pageCount}</Descriptions.Item>
-        {Object.entries(result.extractedFields).map(([key, value]) => <Descriptions.Item key={key} label={key}>
+        <Descriptions.Item label="Bộ trích xuất">{result.extractionProvider === 'openai' ? `OpenAI · ${result.extractionModel ?? 'model'}` : 'Quy tắc dự phòng'}</Descriptions.Item>
+        {Object.entries(result.extractedFields).map(([key, value]) => <Descriptions.Item key={key} label={result.confidenceByField?.[key] != null ? `${key} · ${Math.round((result.confidenceByField[key] ?? 0) * 100)}%` : key}>
           {selectedDocumentId
             ? <Input value={reviewFields[key] ?? ''} onChange={event => setReviewFields(current => ({ ...current, [key]: event.target.value }))} />
             : display(value)}
