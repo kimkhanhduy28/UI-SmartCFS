@@ -30,6 +30,9 @@ public sealed class IdentityManagementService : IIdentityManagementService
             .Select(x => new { x.UserId, RoleName = x.Role.Name })
             .ToListAsync(cancellationToken);
 
+        var rolesByUser = roleRows
+            .ToLookup(x => x.UserId, x => x.RoleName);
+
         return users.Select(user => new UserSummaryDto
         {
             Id = user.Id,
@@ -39,8 +42,7 @@ public sealed class IdentityManagementService : IIdentityManagementService
             PhoneNumber = user.PhoneNumber,
             IsActive = user.IsActive,
             CreatedAt = user.CreatedAt,
-            Roles = roleRows.Where(x => x.UserId == user.Id)
-                .Select(x => x.RoleName).Distinct().OrderBy(x => x).ToList()
+            Roles = rolesByUser[user.Id].Distinct().OrderBy(x => x).ToList()
         }).ToList();
     }
 
@@ -130,14 +132,16 @@ public sealed class IdentityManagementService : IIdentityManagementService
             .Select(x => new { x.RoleId, x.Permission.Code })
             .ToListAsync(cancellationToken);
 
+        var permissionsByRole = permissionRows
+            .ToLookup(x => x.RoleId, x => x.Code);
+
         return roles.Select(role => new RoleSummaryDto
         {
             Id = role.Id,
             Name = role.Name,
             Description = role.Description,
             IsActive = role.IsActive,
-            Permissions = permissionRows.Where(x => x.RoleId == role.Id)
-                .Select(x => x.Code).Distinct().OrderBy(x => x).ToList()
+            Permissions = permissionsByRole[role.Id].Distinct().OrderBy(x => x).ToList()
         }).ToList();
     }
 
