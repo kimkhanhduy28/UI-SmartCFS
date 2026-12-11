@@ -31,6 +31,12 @@ public sealed class DocumentOcrController : ControllerBase
         if (document is null) return NotFound(new { message = "Không tìm thấy hồ sơ chứng từ." });
         if (string.IsNullOrWhiteSpace(document.FilePath) || string.IsNullOrWhiteSpace(document.FileName))
             return Conflict(new { message = "Hồ sơ chưa có tệp. Hãy tải tệp lên trước khi chạy OCR." });
+        var extension = Path.GetExtension(document.FileName).ToLowerInvariant();
+        var supported = new[] { ".pdf", ".png", ".jpg", ".jpeg", ".tif", ".tiff" };
+        if (!supported.Contains(extension))
+            return BadRequest(new { message = "OCR chỉ hỗ trợ PDF, PNG, JPG và TIFF. Tệp gốc vẫn được lưu trong hồ sơ." });
+        if (document.FileSize > 20 * 1024 * 1024)
+            return BadRequest(new { message = "Tệp vượt quá giới hạn OCR 20 MB." });
 
         await using var stream = await _storage.OpenReadAsync(document.FilePath, ct);
         if (stream is null) return NotFound(new { message = "Không tìm thấy tệp trong kho lưu trữ." });
