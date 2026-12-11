@@ -1,0 +1,44 @@
+# Document AI OCR – U&I Smart CFS
+
+## Phạm vi bản đầu
+
+- Dịch vụ Python FastAPI riêng tại `ai-services/document-ocr`.
+- PaddleOCR nhận dạng ảnh; PyMuPDF chuyển PDF thành ảnh trang.
+- API .NET bảo vệ bằng JWT và vai trò ADMIN/MANAGER/STAFF, proxy tệp sang OCR service.
+- Giao diện OCR được nhúng trực tiếp trong phân hệ Quản lý chứng từ.
+- Trích xuất gợi ý: loại chứng từ, số B/L, số container, shipper, consignee, số kiện, gross/net weight và volume.
+- Có hiển thị văn bản OCR thô để nhân viên đối chiếu.
+
+## Luồng dữ liệu
+
+1. Nhân viên tải PDF/hình ảnh trong trang Chứng từ.
+2. React gửi multipart/form-data đến `POST /api/documents/ocr`.
+3. API .NET xác thực quyền rồi chuyển tiếp tới Python `POST /ocr`.
+4. Python trả JSON gồm trường trích xuất, văn bản OCR và độ tin cậy phân loại.
+5. Nhân viên kiểm tra thủ công. Bản đầu không tự ghi kết quả OCR vào CargoDocument, Shipment, Cargo hay Inventory.
+
+## Cài đặt
+
+Xem [ai-services/document-ocr/README.md](../ai-services/document-ocr/README.md). Cấu hình User Secrets:
+
+```powershell
+dotnet user-secrets set "DocumentOcr:BaseUrl" "http://127.0.0.1:8001" --project src/UI.SmartCFS.API
+```
+
+Chạy Python OCR service trên cổng 8001 và khởi động lại API.
+
+## Giới hạn cần biết
+
+- OCR hiện nhận diện tiếng Anh; tài liệu tiếng Việt/đa ngôn ngữ hoặc scan chất lượng thấp cần được kiểm tra.
+- Regex trích xuất là heuristic ban đầu, không phải mô hình hiểu chứng từ đã được huấn luyện chuyên biệt.
+- Chưa lưu lịch sử OCR, chưa có màn hình hiệu chỉnh rồi xác nhận để map tự động vào Shipment/Cargo/InboundReceipt.
+- Chưa đối chiếu dữ liệu OCR với nghiệp vụ nhập kho.
+- Chưa được xác nhận build/test trên máy người dùng hoặc CI.
+
+## Giai đoạn tiếp theo
+
+1. Kiểm thử OCR với bộ chứng từ CFS/LCL thực tế đã được phép sử dụng.
+2. Thêm lưu trữ OCR job/result và lịch sử phiên bản vào MySQL.
+3. Màn hình hiệu chỉnh trường dữ liệu, confidence theo từng trường và nút xác nhận.
+4. Đối chiếu B/L/container/kiện/trọng lượng với Shipment, Container, Cargo và InboundReceipt.
+5. Chỉ ghi dữ liệu nghiệp vụ sau khi nhân viên xác nhận và backend kiểm tra ràng buộc.
