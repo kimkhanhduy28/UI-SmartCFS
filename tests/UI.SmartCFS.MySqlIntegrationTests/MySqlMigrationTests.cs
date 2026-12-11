@@ -53,6 +53,50 @@ public sealed class MySqlMigrationTests
             VALUES (@id, 'MYSQL-COUNT-DUP', @warehouseId, UTC_TIMESTAMP(6), 'Pending', UTC_TIMESTAMP(6))
             """, ("@id", Guid.NewGuid().ToString()), ("@warehouseId", warehouseId.ToString())));
 
+        // Verify the composite unique index rejects a duplicate cargo/location line in one count.
+        var customerId = Guid.NewGuid();
+        var shipmentId = Guid.NewGuid();
+        var cargoId = Guid.NewGuid();
+        var zoneId = Guid.NewGuid();
+        var locationId = Guid.NewGuid();
+        var countId = Guid.NewGuid();
+
+        await ExecuteAsync(db, """
+            INSERT INTO Customers (Id, CustomerCode, CompanyName, IsActive, CreatedAt)
+            VALUES (@id, 'MYSQL-TEST-CUST', 'MySQL Integration Customer', 1, UTC_TIMESTAMP(6))
+            """, ("@id", customerId.ToString()));
+        await ExecuteAsync(db, """
+            INSERT INTO Shipments (Id, ShipmentCode, CustomerId, CargoType, Status, CreatedAt)
+            VALUES (@id, 'MYSQL-TEST-SHIP', @customerId, 'LCL', 'Expected', UTC_TIMESTAMP(6))
+            """, ("@id", shipmentId.ToString()), ("@customerId", customerId.ToString()));
+        await ExecuteAsync(db, """
+            INSERT INTO Cargoes (Id, CargoCode, ShipmentId, CargoName, Quantity, Unit, CreatedAt)
+            VALUES (@id, 'MYSQL-TEST-CARGO', @shipmentId, 'Integration Cargo', 10, 'PCS', UTC_TIMESTAMP(6))
+            """, ("@id", cargoId.ToString()), ("@shipmentId", shipmentId.ToString()));
+        await ExecuteAsync(db, """
+            INSERT INTO WarehouseZones (Id, WarehouseId, ZoneCode, ZoneName, IsActive, CreatedAt)
+            VALUES (@id, @warehouseId, 'MYSQL-TEST-ZONE', 'Integration Zone', 1, UTC_TIMESTAMP(6))
+            """, ("@id", zoneId.ToString()), ("@warehouseId", warehouseId.ToString()));
+        await ExecuteAsync(db, """
+            INSERT INTO WarehouseLocations (Id, ZoneId, LocationCode, IsActive, CreatedAt)
+            VALUES (@id, @zoneId, 'MYSQL-TEST-LOC', 1, UTC_TIMESTAMP(6))
+            """, ("@id", locationId.ToString()), ("@zoneId", zoneId.ToString()));
+        await ExecuteAsync(db, """
+            INSERT INTO InventoryCounts (Id, CountCode, WarehouseId, LocationId, CountDate, Status, CreatedAt)
+            VALUES (@id, 'MYSQL-COMPOSITE-COUNT', @warehouseId, @locationId, UTC_TIMESTAMP(6), 'Pending', UTC_TIMESTAMP(6))
+            """, ("@id", countId.ToString()), ("@warehouseId", warehouseId.ToString()),
+            ("@locationId", locationId.ToString()));
+        await ExecuteAsync(db, """
+            INSERT INTO InventoryCountDetails (Id, InventoryCountId, CargoId, LocationId, SystemQuantity, ActualQuantity, CreatedAt)
+            VALUES (@id, @countId, @cargoId, @locationId, 10, 10, UTC_TIMESTAMP(6))
+            """, ("@id", Guid.NewGuid().ToString()), ("@countId", countId.ToString()),
+            ("@cargoId", cargoId.ToString()), ("@locationId", locationId.ToString()));
+        await Assert.ThrowsAsync<MySqlException>(() => ExecuteAsync(db, """
+            INSERT INTO InventoryCountDetails (Id, InventoryCountId, CargoId, LocationId, SystemQuantity, ActualQuantity, CreatedAt)
+            VALUES (@id, @countId, @cargoId, @locationId, 10, 10, UTC_TIMESTAMP(6))
+            """, ("@id", Guid.NewGuid().ToString()), ("@countId", countId.ToString()),
+            ("@cargoId", cargoId.ToString()), ("@locationId", locationId.ToString())));
+
         // A second migration pass must be idempotent and leave the same migration history.
         await db.Database.MigrateAsync();
         Assert.Equal(applied, (await db.Database.GetAppliedMigrationsAsync()).ToArray());
