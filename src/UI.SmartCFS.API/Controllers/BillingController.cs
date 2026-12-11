@@ -32,6 +32,13 @@ public sealed class BillingController : ControllerBase
     { try { return Ok(await _service.CreateChargeAsync(r, ct)); } catch (InvalidOperationException e) { return Conflict(new { message = e.Message }); } }
     [HttpGet("invoices")]
     public async Task<IActionResult> GetInvoices([FromQuery] Guid? customerId, [FromQuery] string? status, CancellationToken ct) => Ok(await _service.GetInvoicesAsync(customerId, status, ct));
+    [HttpGet("invoices/{invoiceId:guid}")]
+    public async Task<IActionResult> GetInvoiceDetail(Guid invoiceId, CancellationToken ct)
+    {
+        var invoice = await _service.GetInvoiceDetailAsync(invoiceId, ct);
+        return invoice is null ? NotFound(new { message = "Hóa đơn không tồn tại." }) : Ok(invoice);
+    }
+
     [HttpPost("invoices")]
     public async Task<IActionResult> CreateInvoice(CreateInvoiceRequest r, CancellationToken ct)
     { try { return Ok(await _service.CreateInvoiceAsync(r, CurrentUserId, ct)); } catch (InvalidOperationException e) { return Conflict(new { message = e.Message }); } }
