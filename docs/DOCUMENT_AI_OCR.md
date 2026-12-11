@@ -42,3 +42,20 @@ Chạy Python OCR service trên cổng 8001 và khởi động lại API.
 3. Màn hình hiệu chỉnh trường dữ liệu, confidence theo từng trường và nút xác nhận.
 4. Đối chiếu B/L/container/kiện/trọng lượng với Shipment, Container, Cargo và InboundReceipt.
 5. Chỉ ghi dữ liệu nghiệp vụ sau khi nhân viên xác nhận và backend kiểm tra ràng buộc.
+
+
+## Persisted OCR history
+
+OCR requests are recorded in the existing AI tables; no additional database table or migration is required:
+
+- `AIRequest`: request code, engine, task type, requesting user, timestamps and processing status.
+- `AIResult`: complete JSON response from the OCR service, including extracted fields and OCR text.
+- For OCR started from a saved document, the request input metadata includes its document ID and original filename.
+
+API endpoints:
+
+- `POST /api/documents/{id}/ocr`: process the file already stored against a document record.
+- `GET /api/documents/{id}/ocr-history`: list the latest 50 OCR attempts and their saved results.
+- `POST /api/documents/ocr`: one-off OCR for an uploaded file that is not yet registered in the document vault.
+
+A failed or unavailable OCR call is recorded with status `Failed` and an error message. A successful response is stored as an `AIResult`. OCR output remains a suggestion and must be reviewed by an authorized staff member before it is used to create or receive cargo.
