@@ -183,3 +183,13 @@ After an inbound receipt exists for a shipment, the bill of lading's number and 
 - CI #522 (run `48898102694`, commit `531ebb4`) và #524 (run `48898133743`, commit `31bf4ee`) là các commit tài liệu trước provider fallback. #524 frontend + Python 12 tests SUCCESS; backend còn chạy ở lần poll gần nhất.
 - **Quan trọng:** chưa có CI run gắn với HEAD `8807e9d`; do đó 3 async tests mới và endpoint refactor chưa được CI xác nhận. Không dùng #520/#522/#524 để khẳng định code mới đã pass.
 - Cần trigger/xác nhận CI trên HEAD mới nhất hoặc kiểm tra vì sao commit source mới chưa có workflow run. Sau khi có run mới, xác nhận Python test count tăng từ 12 lên 15, cùng React, .NET, MySQL.
+
+
+### Trạng thái CI mới nhất sau khi thêm async fallback tests
+
+- Source code tip cần kiểm chứng: `8807e9d06079bf4bdf03dc447aba6d64481e07a9`; tài liệu handoff được cập nhật sau đó ở `6e34dbb` và `991c660`.
+- Không có workflow run/status check được trả về cho source HEAD `8807e9d` hoặc các commit tài liệu sau đó tại lần kiểm tra. Vì vậy 3 async fallback tests mới vẫn **chưa được CI chạy**.
+- CI #524 (run `48898133743`, commit `31bf4ee`, trước source fallback changes): React SUCCESS; Python OCR SUCCESS (12 tests); .NET restore/build SUCCESS, .NET Test đang chạy, MySQL migration chưa bắt đầu ở lần poll gần nhất.
+- CI #522 (run `48898102694`, commit `531ebb4`, trước source fallback changes): React + Python SUCCESS; backend đang chạy ở lần poll gần nhất.
+- CI #520 (run `48897955443`, commit `f2ed6fc`, trước source fallback changes): cả React, .NET build/test/MySQL và Python OCR SUCCESS.
+- **Không lấy CI #520/#522/#524 làm bằng chứng cho commits `ea84b48`–`8807e9d`.** Cần trigger CI đúng HEAD và xác nhận test count 15.
