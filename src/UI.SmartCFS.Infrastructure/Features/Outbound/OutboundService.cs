@@ -72,8 +72,8 @@ public sealed class OutboundService : IOutboundService
             ["Picking"] = ["Inspected", "Cancelled"], ["Inspected"] = ["ReadyForRelease"],
             ["ReadyForRelease"] = ["Released"], ["Released"] = [], ["Cancelled"] = []
         };
-        if (!transitions[e.Status].Contains(status))
-            throw new InvalidOperationException($"Không thể chuyển đơn từ {e.Status} sang {status}.");
+        if (!transitions.TryGetValue(e.Status, out var nextStatuses) || !nextStatuses.Contains(status))
+            throw new InvalidOperationException($"Trạng thái hiện tại của đơn xuất không hợp lệ hoặc không cho phép chuyển sang {status}.");
         if (status == "Picking" && !await _db.PickingTasks.AnyAsync(x => x.OutboundOrderId == id, ct))
             throw new InvalidOperationException("Cần tạo nhiệm vụ lấy hàng trước khi chuyển sang Picking.");
         if (status == "Inspected" && !await _db.OutboundInspections.AnyAsync(x => x.OutboundOrderId == id && x.IsPassed, ct))
