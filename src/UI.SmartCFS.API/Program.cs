@@ -7,4 +7,4 @@ var connectionString=builder.Configuration.GetConnectionString("DefaultConnectio
 builder.Services.AddDbContext<AppDbContext>(options=>options.UseMySQL(connectionString));
 var app=builder.Build();
 if(app.Environment.IsDevelopment()){app.UseSwagger();app.UseSwaggerUI();}
-app.UseCors("Frontend");app.UseHttpsRedirection();app.UseAuthorization();app.MapControllers();app.Run();
+app.UseCors("Frontend");if(!app.Environment.IsDevelopment())app.UseHttpsRedirection();app.UseAuthorization();app.MapControllers();app.Run();
