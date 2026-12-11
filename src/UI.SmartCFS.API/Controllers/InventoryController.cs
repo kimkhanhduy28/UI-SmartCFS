@@ -8,7 +8,7 @@ namespace UI.SmartCFS.API.Controllers;
 
 [ApiController]
 [Route("api/inventory")]
-[Authorize]
+[Authorize(Roles = "ADMIN,MANAGER,STAFF")]
 public sealed class InventoryController : ControllerBase
 {
     private readonly IInventoryService _service;
