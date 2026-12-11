@@ -31,7 +31,7 @@ Chạy Python OCR service trên cổng 8001 và khởi động lại API.
 
 - OCR hiện nhận diện tiếng Anh; tài liệu tiếng Việt/đa ngôn ngữ hoặc scan chất lượng thấp cần được kiểm tra.
 - Regex trích xuất là heuristic ban đầu, không phải mô hình hiểu chứng từ đã được huấn luyện chuyên biệt.
-- Chưa lưu lịch sử OCR, chưa có màn hình hiệu chỉnh rồi xác nhận để map tự động vào Shipment/Cargo/InboundReceipt.
+- Màn hình cho phép hiệu chỉnh và lưu trạng thái rà soát vào AIResult; chưa có bước map tự động vào Shipment/Cargo/InboundReceipt.
 - Chưa đối chiếu dữ liệu OCR với nghiệp vụ nhập kho.
 - Chưa được xác nhận build/test trên máy người dùng hoặc CI.
 
@@ -59,3 +59,15 @@ API endpoints:
 - `POST /api/documents/ocr`: one-off OCR for an uploaded file that is not yet registered in the document vault.
 
 A failed or unavailable OCR call is recorded with status `Failed` and an error message. A successful response is stored as an `AIResult`. OCR output remains a suggestion and must be reviewed by an authorized staff member before it is used to create or receive cargo.
+
+
+## Human review endpoint
+
+For a saved document, staff can edit extracted field values and persist the reviewed result:
+
+- `PUT /api/documents/{id}/ocr-history/{requestId}/review`
+- Request body: `{ "fields": { "blNumber": "corrected-value" } }`
+- The API verifies that the OCR request belongs to the document, only accepts fields already present in the OCR extraction, and records review status/time/user in the saved result.
+- This is an OCR review action only. It does not create a shipment, receipt, cargo record, or inventory movement.
+
+Validation remains pending: the .NET solution, React build, Python dependency installation, and a real sample OCR run have not yet been verified on the user's Windows environment or CI.
