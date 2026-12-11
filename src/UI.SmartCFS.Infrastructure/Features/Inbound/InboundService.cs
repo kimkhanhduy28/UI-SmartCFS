@@ -159,6 +159,9 @@ public sealed class InboundService : IInboundService
         var number = r.BLNumber.Trim();
         if (await _db.BillOfLadings.AnyAsync(x => x.Id != id && x.BLNumber == number, ct))
             throw new InvalidOperationException("Số vận đơn đã tồn tại.");
+        if (await _db.InboundReceipts.AnyAsync(x => x.ShipmentId == e.ShipmentId, ct) &&
+            (e.ShipmentId != r.ShipmentId || e.BLNumber != number))
+            throw new InvalidOperationException("Không thể đổi số vận đơn hoặc lô hàng sau khi đã phát sinh phiếu nhập.");
         e.BLNumber = number; e.ShipmentId = r.ShipmentId; e.Shipper = Clean(r.Shipper);
         e.Consignee = Clean(r.Consignee); e.NotifyParty = Clean(r.NotifyParty);
         e.PortOfLoading = Clean(r.PortOfLoading); e.PortOfDischarge = Clean(r.PortOfDischarge); e.IssueDate = r.IssueDate;
@@ -169,6 +172,11 @@ public sealed class InboundService : IInboundService
     {
         var e = await _db.BillOfLadings.FirstOrDefaultAsync(x => x.Id == id, ct);
         if (e is null) return false;
+        if (await _db.InboundReceipts.AnyAsync(x => x.ShipmentId == e.ShipmentId, ct) ||
+            await _db.Cargoes.AnyAsync(x => x.ShipmentId == e.ShipmentId, ct) ||
+            await _db.ServiceCharges.AnyAsync(x => x.ShipmentId == e.ShipmentId, ct) ||
+            await _db.CargoDocuments.AnyAsync(x => x.ShipmentId == e.ShipmentId, ct))
+            throw new InvalidOperationException("Không thể xóa vận đơn sau khi lô hàng đã phát sinh nghiệp vụ nhập kho hoặc nghiệp vụ liên quan.");
         _db.BillOfLadings.Remove(e); await _db.SaveChangesAsync(ct); return true;
     }
 
