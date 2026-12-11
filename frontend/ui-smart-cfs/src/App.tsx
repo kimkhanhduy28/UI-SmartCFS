@@ -5,6 +5,7 @@ import axios from 'axios'
 import type { ColumnsType } from 'antd/es/table'
 import MasterDataPage from './modules/master-data/MasterDataPage'
 import InboundPage from './modules/inbound/InboundPage'
+import InventoryPage from './modules/inventory/InventoryPage'
 import './App.css'
 
 const API = import.meta.env.VITE_API_URL ?? 'http://localhost:5298/api'
@@ -101,7 +102,7 @@ function Dashboard({ session, onLogout }: { session: UserSession; onLogout: () =
         <Space><Button type="text" icon={<BellOutlined />} /><Avatar icon={<UserOutlined />} /><span className="user-name">{session.fullName || session.username}</span><Button type="text" icon={<LogoutOutlined />} onClick={onLogout}>Thoát</Button></Space>
       </Layout.Header>
       <Layout.Content className="content">
-        {selected === 'master' ? <MasterDataPage client={client} /> : selected === 'inbound' ? <InboundPage client={client} /> : selected === 'dashboard' ? <>
+        {selected === 'master' ? <MasterDataPage client={client} /> : selected === 'inbound' ? <InboundPage client={client} /> : selected === 'inventory' ? <InventoryPage client={client} /> : selected === 'dashboard' ? <>
           <div className="welcome"><div><Typography.Title level={2}>Xin chào, {session.fullName || session.username}</Typography.Title><Typography.Text type="secondary">Trung tâm vận hành kho CFS · Theo dõi và điều phối nghiệp vụ</Typography.Text></div><Button type="primary" icon={<SearchOutlined />} onClick={() => void loadModule('inventory')}>Tra cứu tồn kho</Button></div>
           <Row gutter={[16,16]}>
             <Col xs={24} sm={12} xl={6}><Card><Statistic title="Phân hệ nghiệp vụ" value={8} suffix="/ 8" /></Card></Col>
