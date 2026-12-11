@@ -106,6 +106,21 @@ public sealed class IdentityManagementService : IIdentityManagementService
         }).ToList();
     }
 
+    public async Task<IReadOnlyList<PermissionSummaryDto>> GetPermissionsAsync(CancellationToken cancellationToken = default)
+    {
+        return await _context.Permissions
+            .AsNoTracking()
+            .OrderBy(x => x.Code)
+            .Select(x => new PermissionSummaryDto
+            {
+                Id = x.Id,
+                Code = x.Code,
+                Name = x.Name,
+                Description = x.Description
+            })
+            .ToListAsync(cancellationToken);
+    }
+
     public async Task SetRolePermissionsAsync(Guid roleId, IReadOnlyCollection<Guid> permissionIds, CancellationToken cancellationToken = default)
     {
         var role = await _context.Roles.FirstOrDefaultAsync(x => x.Id == roleId, cancellationToken)
