@@ -50,9 +50,25 @@ public sealed class BillingService : IBillingService
         if(r.ShipmentId.HasValue&&!await _db.Shipments.AnyAsync(x=>x.Id==r.ShipmentId&&x.CustomerId==r.CustomerId,ct))throw new InvalidOperationException("Lô hàng không thuộc khách hàng.");
         if(r.OutboundOrderId.HasValue&&!await _db.OutboundOrders.AnyAsync(x=>x.Id==r.OutboundOrderId&&x.CustomerId==r.CustomerId,ct))throw new InvalidOperationException("Đơn xuất không thuộc khách hàng.");
         if(await _db.ServiceCharges.AnyAsync(x=>x.ChargeCode==r.ChargeCode.Trim(),ct))throw new InvalidOperationException("Mã phí đã tồn tại.");
-        var price=r.UnitPrice??service.DefaultUnitPrice;if(price<0)throw new InvalidOperationException("Đơn giá không hợp lệ.");
-        var subtotal=Math.Round(r.Quantity*price,2);var tax=Math.Round(subtotal*r.TaxRate/100m,2);
-        var e=new ServiceCharge { ChargeCode=r.ChargeCode.Trim(),ServiceTypeId=r.ServiceTypeId,CustomerId=r.CustomerId,ShipmentId=r.ShipmentId,OutboundOrderId=r.OutboundOrderId,Quantity=r.Quantity,UnitPrice=price,Subtotal=subtotal,TaxAmount=tax,TotalAmount=subtotal+tax,Currency=Currency(r.Currency),Description=Clean(r.Description),Notes=Clean(r.Notes) };
+        // Prefer the latest active, currently effective general rate. Customer-specific
+        // rates are intentionally not guessed because Customer has no customer-tier field yet.
+        var chargeDate=DateTime.UtcNow;
+        var applicableRate = r.UnitPrice.HasValue ? null : await _db.ServiceRates
+            .Where(x => x.ServiceTypeId == r.ServiceTypeId && x.IsActive
+                && (x.CustomerType == null || x.CustomerType == "")
+                && x.EffectiveFrom <= chargeDate
+                && (!x.EffectiveTo.HasValue || x.EffectiveTo >= chargeDate))
+            .OrderByDescending(x => x.EffectiveFrom)
+            .ThenByDescending(x => x.CreatedAt)
+            .FirstOrDefaultAsync(ct);
+        var price=r.UnitPrice??applicableRate?.UnitPrice??service.DefaultUnitPrice;
+        if(price<0)throw new InvalidOperationException("Đơn giá không hợp lệ.");
+        var currency=applicableRate is not null && !r.UnitPrice.HasValue
+            ? Currency(applicableRate.Currency)
+            : Currency(r.Currency);
+        var subtotal=Math.Round(r.Quantity*price,2,MidpointRounding.AwayFromZero);
+        var tax=Math.Round(subtotal*r.TaxRate/100m,2,MidpointRounding.AwayFromZero);
+        var e=new ServiceCharge { ChargeCode=r.ChargeCode.Trim(),ServiceTypeId=r.ServiceTypeId,CustomerId=r.CustomerId,ShipmentId=r.ShipmentId,OutboundOrderId=r.OutboundOrderId,Quantity=r.Quantity,UnitPrice=price,Subtotal=subtotal,TaxAmount=tax,TotalAmount=subtotal+tax,Currency=currency,ChargeDate=chargeDate,Description=Clean(r.Description),Notes=Clean(r.Notes) };
         _db.ServiceCharges.Add(e);await _db.SaveChangesAsync(ct);
         return new(e.Id,e.ChargeCode,e.ServiceTypeId,service.ServiceName,e.CustomerId,e.ShipmentId,e.OutboundOrderId,e.Quantity,e.UnitPrice,e.Subtotal,e.TaxAmount,e.TotalAmount,e.Currency,e.Status,e.ChargeDate,e.Description,e.Notes);
     }
