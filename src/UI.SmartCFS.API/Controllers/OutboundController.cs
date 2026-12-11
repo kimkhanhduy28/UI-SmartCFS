@@ -35,6 +35,10 @@ public sealed class OutboundController : ControllerBase
     public async Task<IActionResult> CompletePickingTask(Guid id, CompletePickingTaskRequest r, CancellationToken ct)
     { try { var x = await _service.CompletePickingTaskAsync(id, r, CurrentUserId, ct); return x is null ? NotFound() : Ok(x); } catch (InvalidOperationException e) { return Conflict(new { message = e.Message }); } }
 
+    [HttpPost("picking-tasks/{id:guid}/cancel")]
+    public async Task<IActionResult> CancelPickingTask(Guid id, CancellationToken ct)
+    { try { var x = await _service.CancelPickingTaskAsync(id, CurrentUserId, ct); return x is null ? NotFound() : Ok(x); } catch (InvalidOperationException e) { return Conflict(new { message = e.Message }); } }
+
     [HttpGet("inspections")]
     public async Task<IActionResult> GetInspections([FromQuery] Guid? orderId, CancellationToken ct) =>
         Ok(await _service.GetInspectionsAsync(orderId, ct));
