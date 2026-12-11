@@ -162,6 +162,8 @@ public sealed class IdentityManagementService : IIdentityManagementService
 
     public async Task SetRolePermissionsAsync(Guid roleId, IReadOnlyCollection<Guid> permissionIds, CancellationToken cancellationToken = default)
     {
+        await using var transaction = await _context.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+
         var role = await _context.Roles.FirstOrDefaultAsync(x => x.Id == roleId, cancellationToken)
             ?? throw new KeyNotFoundException("Không tìm thấy vai trò.");
 
@@ -191,5 +193,6 @@ public sealed class IdentityManagementService : IIdentityManagementService
         }
 
         await _context.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
     }
 }
