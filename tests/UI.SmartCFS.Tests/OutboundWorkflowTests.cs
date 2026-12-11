@@ -1,0 +1,113 @@
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
+using UI.SmartCFS.Application.Features.Outbound.DTOs;
+using UI.SmartCFS.Domain.Entities.Inbound;
+using UI.SmartCFS.Domain.Entities.Inventory;
+using UI.SmartCFS.Domain.Entities.MasterData;
+using UI.SmartCFS.Infrastructure.Features.Outbound;
+using UI.SmartCFS.Infrastructure.Persistence;
+using Xunit;
+
+namespace UI.SmartCFS.Tests;
+
+public sealed class OutboundWorkflowTests
+{
+    [Fact]
+    public async Task CompletingPartialPickReleasesUnpickedReservationOnly()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<AppDbContext>().UseSqlite(connection).Options;
+        await using var db = new AppDbContext(options);
+        await db.Database.EnsureCreatedAsync();
+
+        var (customer, shipment, cargo, warehouse, zone, location, balance) = CreateStock();
+        db.AddRange(customer, shipment, cargo, warehouse, zone, location, balance);
+        await db.SaveChangesAsync();
+
+        var service = new OutboundService(db);
+        var order = await service.CreateOrderAsync(
+            new CreateOutboundOrderRequest("OUT-PARTIAL-001", customer.Id, null,
+                DateTime.UtcNow, null, null,
+                new[] { new OutboundOrderLineRequest(cargo.Id, 8, "PCS", null) }),
+            null, CancellationToken.None);
+        await service.UpdateOrderStatusAsync(order.Id, "Approved", null, CancellationToken.None);
+
+        var task = await service.CreatePickingTaskAsync(
+            new CreatePickingTaskRequest("PICK-PARTIAL-001", order.Id, cargo.Id,
+                location.Id, 6, null, null), CancellationToken.None);
+
+        Assert.Equal(6m, (await db.InventoryBalances.SingleAsync()).QuantityReserved);
+
+        var completed = await service.CompletePickingTaskAsync(
+            task.Id, new CompletePickingTaskRequest(4, "Only four units picked"),
+            null, CancellationToken.None);
+
+        Assert.NotNull(completed);
+        Assert.Equal("Completed", completed.Status);
+        Assert.Equal(4m, completed.PickedQuantity);
+        var updatedBalance = await db.InventoryBalances.SingleAsync();
+        Assert.Equal(10m, updatedBalance.QuantityOnHand);
+        Assert.Equal(4m, updatedBalance.QuantityReserved);
+        Assert.Equal(0, await db.InventoryMovements.CountAsync());
+    }
+
+    [Fact]
+    public async Task CancellingPendingPickReturnsItsReservedQuantity()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<AppDbContext>().UseSqlite(connection).Options;
+        await using var db = new AppDbContext(options);
+        await db.Database.EnsureCreatedAsync();
+
+        var (customer, shipment, cargo, warehouse, zone, location, balance) = CreateStock();
+        db.AddRange(customer, shipment, cargo, warehouse, zone, location, balance);
+        await db.SaveChangesAsync();
+
+        var service = new OutboundService(db);
+        var order = await service.CreateOrderAsync(
+            new CreateOutboundOrderRequest("OUT-CANCEL-001", customer.Id, null,
+                DateTime.UtcNow, null, null,
+                new[] { new OutboundOrderLineRequest(cargo.Id, 7, "PCS", null) }),
+            null, CancellationToken.None);
+        await service.UpdateOrderStatusAsync(order.Id, "Approved", null, CancellationToken.None);
+
+        var task = await service.CreatePickingTaskAsync(
+            new CreatePickingTaskRequest("PICK-CANCEL-001", order.Id, cargo.Id,
+                location.Id, 5, null, null), CancellationToken.None);
+
+        Assert.Equal(5m, (await db.InventoryBalances.SingleAsync()).QuantityReserved);
+
+        var cancelled = await service.CancelPickingTaskAsync(task.Id, null, CancellationToken.None);
+
+        Assert.NotNull(cancelled);
+        Assert.Equal("Cancelled", cancelled.Status);
+        Assert.Equal(0m, (await db.InventoryBalances.SingleAsync()).QuantityReserved);
+        Assert.Equal(10m, (await db.InventoryBalances.SingleAsync()).QuantityAvailable);
+    }
+
+    private static (Customer Customer, Shipment Shipment, Cargo Cargo,
+        Warehouse Warehouse, WarehouseZone Zone, WarehouseLocation Location, InventoryBalance Balance) CreateStock()
+    {
+        var customer = new Customer { CustomerCode = "CUS-OUT", CompanyName = "Outbound customer" };
+        var shipment = new Shipment
+        {
+            ShipmentCode = "SHIP-OUT", CustomerId = customer.Id, CargoType = "LCL"
+        };
+        var cargo = new Cargo
+        {
+            CargoCode = "CARGO-OUT", ShipmentId = shipment.Id, CargoName = "Outbound cargo",
+            Quantity = 10, Unit = "PCS", GrossWeight = 10, Volume = 1
+        };
+        var warehouse = new Warehouse { WarehouseCode = "WH-OUT", WarehouseName = "Outbound warehouse" };
+        var zone = new WarehouseZone { WarehouseId = warehouse.Id, ZoneCode = "A", ZoneName = "Zone A" };
+        var location = new WarehouseLocation { ZoneId = zone.Id, LocationCode = "A-01", MaxWeight = 100, MaxVolume = 100 };
+        var balance = new InventoryBalance
+        {
+            CargoId = cargo.Id, LocationId = location.Id,
+            QuantityOnHand = 10, QuantityReserved = 0, Status = "Available"
+        };
+        return (customer, shipment, cargo, warehouse, zone, location, balance);
+    }
+}
