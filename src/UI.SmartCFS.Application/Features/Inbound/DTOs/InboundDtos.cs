@@ -37,3 +37,6 @@ public sealed record CreateCargoRequest(string CargoCode, Guid ShipmentId, strin
     string? HSCode, string? Description, decimal Quantity, string Unit, decimal? GrossWeight, decimal? Volume);
 public sealed record UpdateCargoRequest(string CargoCode, Guid ShipmentId, string CargoName,
     string? HSCode, string? Description, decimal Quantity, string Unit, decimal? GrossWeight, decimal? Volume);
+
+public sealed record InboundPutawayLineRequest(Guid CargoId, Guid LocationId, decimal Quantity, string? Notes);
+public sealed record PutawayInboundReceiptRequest(IReadOnlyList<InboundPutawayLineRequest> Lines);
