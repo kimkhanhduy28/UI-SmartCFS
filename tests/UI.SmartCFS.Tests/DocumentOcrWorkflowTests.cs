@@ -64,7 +64,7 @@ public sealed class DocumentOcrWorkflowTests
 
         var history = await controller.GetOcrHistory(document.Id, CancellationToken.None);
         var payload = Assert.IsType<OkObjectResult>(history).Value;
-        using var historyJson = JsonDocument.Parse(JsonSerializer.Serialize(payload));
+        using var historyJson = JsonDocument.Parse(JsonSerializer.Serialize(payload, new JsonSerializerOptions(JsonSerializerDefaults.Web)));
         var historyItem = Assert.Single(historyJson.RootElement.EnumerateArray());
         Assert.Equal("Completed", historyItem.GetProperty("status").GetString());
         Assert.Equal("Reviewed", historyItem.GetProperty("result").GetProperty("status").GetString());
