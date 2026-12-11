@@ -106,7 +106,7 @@ function Dashboard({ session, onLogout }: { session: UserSession; onLogout: () =
         {selected === 'master' ? <MasterDataPage client={client} /> : selected === 'inbound' ? <InboundPage client={client} /> : selected === 'inventory' ? <InventoryPage client={client} /> : selected === 'inspection' ? <InspectionPage client={client} /> : selected === 'dashboard' ? <>
           <div className="welcome"><div><Typography.Title level={2}>Xin chào, {session.fullName || session.username}</Typography.Title><Typography.Text type="secondary">Trung tâm vận hành kho CFS · Theo dõi và điều phối nghiệp vụ</Typography.Text></div><Button type="primary" icon={<SearchOutlined />} onClick={() => void loadModule('inventory')}>Tra cứu tồn kho</Button></div>
           <Row gutter={[16,16]}>
-            <Col xs={24} sm={12} xl={6}><Card><Statistic title="Phân hệ có màn hình nghiệp vụ riêng" value={3} suffix="/ 10" /></Card></Col>
+            <Col xs={24} sm={12} xl={6}><Card><Statistic title="Phân hệ có màn hình nghiệp vụ riêng" value={4} suffix="/ 10" /></Card></Col>
             <Col xs={24} sm={12} xl={6}><Card><Statistic title="Tình trạng kết nối" value="API" valueStyle={{ color: '#16a34a' }} /></Card></Col>
             <Col xs={24} sm={12} xl={6}><Card><Statistic title="Nền tảng" value=".NET 10" /></Card></Col>
             <Col xs={24} sm={12} xl={6}><Card><Statistic title="Cơ sở dữ liệu" value="MySQL" /></Card></Col>
@@ -116,7 +116,7 @@ function Dashboard({ session, onLogout }: { session: UserSession; onLogout: () =
               <div><Typography.Title level={2} style={{ margin: 0 }}>35%</Typography.Title><Typography.Text type="secondary">Ước tính hoàn thành theo phạm vi chức năng đã có mã nguồn</Typography.Text></div>
               <Tag color="processing">Đang phát triển</Tag>
             </div>
-            <Progress percent={35} status="active" strokeWidth={12} />
+            <Progress percent={38} status="active" strokeWidth={12} />
             <Row gutter={[12, 12]} style={{ marginTop: 12 }}>
               <Col xs={24} md={8}><div className="info-tile"><b>Đã có nền tảng</b><span>Đăng nhập, cấu trúc backend, dữ liệu nghiệp vụ và kết nối API nền tảng.</span></div></Col>
               <Col xs={24} md={8}><div className="info-tile"><b>Đang ưu tiên</b><span>Danh mục kho, nhập kho, tồn kho, điều chuyển, kiểm kê và xuất kho.</span></div></Col>
