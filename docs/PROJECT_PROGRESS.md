@@ -2,7 +2,7 @@
 
 > Updated: 2026-12-11  
 > Branch: `feature/identity-auth`  
-> Overall source-code progress estimate: **56%** (not an acceptance or production-readiness score).
+> Overall source-code progress estimate: **57%** (not an acceptance or production-readiness score).
 
 ## How the percentage is estimated
 
@@ -13,15 +13,15 @@ The estimate is a planning indicator based on visible implementation breadth. A 
 | Repository and architecture | Base solution and modular structure present | Clean restore/build |
 | Identity and access | Login foundation plus user administration, account status, role assignment and role-permission UI connected to ADMIN-only APIs | Verify all role/permission boundaries and last-admin protection with authorization tests |
 | Master data | Frontend page and API integration present | CRUD integration tests and validation |
-| Inbound | Shipment/container/BOL/receipt/cargo screens; receipt putaway API added | Verify DTO mapping, transactional putaway and duplicate prevention |
+| Inbound | Shipment/container/BOL/receipt/cargo screens; receipt putaway validates cargo ownership, pending counts, active holds and destination weight/volume capacity inside a serializable transaction | Verify DTO mapping and complete receipt-to-stock workflow with integration tests |
 | Inventory | Balance/movement/count UI and warehouse capacity report present; serializable movement/count transactions, pending-count stock freeze, approval adjustments, reserved-stock guard, per-warehouse totals and per-location weight/volume utilization estimates implemented | Verify full UI/API workflows, concurrency behavior and stock invariants with integration tests |
 | Inspection | Backend foundation present; frontend workflow page connected, integration tests pending | Inspection/discrepancy/hold end-to-end flow |
 | Outbound | Backend workflow and frontend order, picking, inspection, release-check and handover screens connected; serializable picking reservation/completion and atomic release with movement audit | Verify full reservation-to-handover flow, stock invariants and integration tests |
-| Documents | Backend metadata, verification and version APIs present; frontend document register and verification workspace connected | Real object-storage upload, version lifecycle UI and integration tests |
+| Documents | Backend metadata, verification and version APIs present; frontend document register, verification and version history/registration UI connected | Real object-storage upload and integration tests |
 | Billing | Frontend workspaces for service types, rates, charges, invoices and payments connected to backend APIs | Validate pricing/tax rules, invoice lifecycle and payment reconciliation with integration tests |
 | AI | Frontend request/result/alert management connected to lifecycle APIs; no inference integration | Connect local/provider model inference, evaluate outputs and add safety/quality gates |
 | Audit and reports | ADMIN-only audit log API plus warehouse stock/capacity and audit report workspace connected | Validate audit completeness, filters, exports and operational report reconciliation |
-| Quality and delivery | Earlier CI for commit 4e1b82d passed frontend and backend builds; later Documents/Billing/AI/Identity/Reports UI commits are undergoing fresh CI; integration tests and security review pending | Green CI on current HEAD, integration tests, security review |
+| Quality and delivery | CI for commit e2f6285 passed React frontend and .NET backend build jobs; integration tests and security review are not yet implemented | Add automated tests, verify green CI on final HEAD and complete security review |
 
 ## Immediate priority: warehouse operations
 
@@ -46,4 +46,4 @@ The estimate is a planning indicator based on visible implementation breadth. A 
 
 ## Current caveat
 
-The progress bar shown on the dashboard is an estimate of implementation breadth only. It must not be interpreted as a verified percentage of working or production-ready functionality. The CI run for commit 4e1b82d completed successfully for both frontend and backend builds. Subsequent Documents, Billing, AI, Identity administration and Reports UI changes have been committed after that run and must pass a fresh CI run. End-to-end behavior, database concurrency, object storage and real AI inference still require integration and operational verification. End-to-end behavior and database concurrency still require integration tests.
+The progress bar shown on the dashboard is an estimate of implementation breadth only. It must not be interpreted as a verified percentage of working or production-ready functionality. The CI run for commit e2f6285 completed successfully for both React frontend and .NET backend build jobs. Build success does not establish database integration or end-to-end workflow correctness. End-to-end behavior, database concurrency, object storage and real AI inference still require integration and operational verification. End-to-end behavior and database concurrency still require integration tests.
