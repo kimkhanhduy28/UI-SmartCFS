@@ -204,9 +204,9 @@ public sealed class MasterDataService : IMasterDataService
         var hasOperationalHistory = await _db.InventoryMovements.AnyAsync(x => x.FromLocationId == id || x.ToLocationId == id, ct)
             || await _db.InventoryCounts.AnyAsync(x => x.LocationId == id || _db.InventoryCountDetails.Any(d => d.InventoryCountId == x.Id && d.LocationId == id), ct)
             || await _db.PickingTasks.AnyAsync(x => x.LocationId == id, ct);
-        if (hasOperationalHistory && e.ZoneId != r.ZoneId)
-            throw new InvalidOperationException("Không thể chuyển vị trí sang khu vực khác sau khi đã phát sinh nghiệp vụ; hãy tạo vị trí mới.");
-        if (!r.IsActive && (balances.Any(x => x.QuantityOnHand > 0) ||
+        if ((hasOperationalHistory || balances.Any(x => x.QuantityOnHand > 0)) && e.ZoneId != r.ZoneId)
+            throw new InvalidOperationException("Không thể chuyển vị trí sang khu vực khác sau khi đã phát sinh nghiệp vụ hoặc còn hàng tồn; hãy tạo vị trí mới.");
+        if (!r.IsActive && (balances.Any(x => x.QuantityOnHand > 0 || x.QuantityReserved > 0) ||
             await _db.PickingTasks.AnyAsync(x => x.LocationId == id && x.Status != "Completed", ct) ||
             await (from detail in _db.InventoryCountDetails
                    join count in _db.InventoryCounts on detail.InventoryCountId equals count.Id
