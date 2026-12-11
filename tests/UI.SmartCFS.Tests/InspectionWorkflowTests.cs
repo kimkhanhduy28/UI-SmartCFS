@@ -55,7 +55,7 @@ public sealed class InspectionWorkflowTests
             new CreateCargoHoldRequest("HOLD-003", cargo.Id, null, "New issue after release", null),
             null, CancellationToken.None);
         Assert.Equal("Active", secondHold.Status);
-        Assert.Equal(1, (await service.GetHoldsAsync(cargo.Id, true, CancellationToken.None)).Count);
+        Assert.Single(await service.GetHoldsAsync(cargo.Id, true, CancellationToken.None));
     }
 
     [Fact]
