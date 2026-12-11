@@ -96,3 +96,7 @@ Charge creation now applies the latest active, effective general service rate wh
 ## Invoice detail and reconciliation view (2026-12-12)
 
 Billing now exposes `GET /api/billing/invoices/{invoiceId}` with invoice header, line snapshots joined to service/charge labels, and recorded payment history. The invoice list includes a detail dialog for line items and payment reconciliation. Missing invoice IDs return 404. This code has not yet been build- or integration-tested.
+
+## Inbound container identity protection (2026-12-12)
+
+Container number, type and maximum weight can no longer be changed after an inbound receipt references the container. Seal number, operational status and arrival date remain editable because they can legitimately change during operations. A regression test verifies that attempted identity changes are rejected without altering the stored container and that an operational seal/status update remains allowed. The new test is committed but awaits CI execution.
