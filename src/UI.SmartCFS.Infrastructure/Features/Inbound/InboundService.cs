@@ -207,7 +207,6 @@ public sealed class InboundService : IInboundService
             : await _db.Cargoes.AsNoTracking()
                 .Where(x => receiptCargoIds.Contains(x.Id) && x.ShipmentId == receipt.ShipmentId)
                 .OrderBy(x => x.CargoCode).ToListAsync(ct);
-        var inspectionIds = inspections.Select(x => x.Id).ToArray();
         var discrepancies = inspectionIds.Length == 0
             ? new List<(Guid InspectionId, string Status, string Code, DateTime CreatedAt)>()
             : (await _db.CargoDiscrepancies.AsNoTracking()
