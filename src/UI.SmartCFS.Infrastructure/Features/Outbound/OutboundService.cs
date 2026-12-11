@@ -1,4 +1,4 @@
-using Microsoft.EntityFrameworkCore;
+using System.Data;\nusing Microsoft.EntityFrameworkCore;
 using UI.SmartCFS.Application.Features.Outbound.DTOs;
 using UI.SmartCFS.Application.Features.Outbound.Interfaces;
 using UI.SmartCFS.Domain.Entities.Outbound;
@@ -138,6 +138,7 @@ public sealed class OutboundService : IOutboundService
     {
         Code(r.TaskCode);
         if (r.RequestedQuantity <= 0) throw new InvalidOperationException("Số lượng lấy phải lớn hơn 0.");
+        await using var tx = await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
         var order = await _db.OutboundOrders.FirstOrDefaultAsync(x => x.Id == r.OutboundOrderId, ct)
             ?? throw new InvalidOperationException("Đơn xuất không tồn tại.");
         if (order.Status is not ("Approved" or "Picking")) throw new InvalidOperationException("Đơn phải được duyệt trước khi tạo nhiệm vụ lấy hàng.");
@@ -145,6 +146,13 @@ public sealed class OutboundService : IOutboundService
             ?? throw new InvalidOperationException("Hàng hóa không nằm trong đơn xuất.");
         if (await _db.PickingTasks.AnyAsync(x => x.TaskCode == r.TaskCode.Trim(), ct))
             throw new InvalidOperationException("Mã nhiệm vụ đã tồn tại.");
+        if (!await _db.WarehouseLocations.AnyAsync(x => x.Id == r.LocationId && x.IsActive, ct))
+            throw new InvalidOperationException("Vị trí lấy hàng không tồn tại hoặc đã ngừng hoạt động.");
+        if (await (from detailRow in _db.InventoryCountDetails
+                   join countRow in _db.InventoryCounts on detailRow.InventoryCountId equals countRow.Id
+                   where detailRow.CargoId == r.CargoId && detailRow.LocationId == r.LocationId && countRow.Status == "Pending"
+                   select detailRow.Id).AnyAsync(ct))
+            throw new InvalidOperationException("Vị trí hàng hóa đang được kiểm kê, chưa thể tạo nhiệm vụ lấy hàng.");
         var balance = await _db.InventoryBalances.FirstOrDefaultAsync(x => x.CargoId == r.CargoId && x.LocationId == r.LocationId, ct)
             ?? throw new InvalidOperationException("Không có tồn kho tại vị trí được chọn.");
         if (balance.QuantityAvailable < r.RequestedQuantity) throw new InvalidOperationException("Tồn khả dụng tại vị trí không đủ.");
@@ -158,17 +166,21 @@ public sealed class OutboundService : IOutboundService
         var task = new PickingTask { TaskCode = r.TaskCode.Trim(), OutboundOrderId = r.OutboundOrderId,
             CargoId = r.CargoId, LocationId = r.LocationId, RequestedQuantity = r.RequestedQuantity,
             AssignedTo = r.AssignedTo, Notes = Clean(r.Notes) };
-        _db.PickingTasks.Add(task); await _db.SaveChangesAsync(ct);
+        _db.PickingTasks.Add(task); await _db.SaveChangesAsync(ct); await tx.CommitAsync(ct);
         return await PickingDtoAsync(task.Id, ct);
     }
 
     public async Task<PickingTaskDto?> CompletePickingTaskAsync(Guid id, CompletePickingTaskRequest r, Guid? userId, CancellationToken ct)
     {
+        await using var tx = await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
         var task = await _db.PickingTasks.FirstOrDefaultAsync(x => x.Id == id, ct);
         if (task is null) return null;
         if (task.Status == "Completed") throw new InvalidOperationException("Nhiệm vụ đã hoàn tất.");
         if (r.PickedQuantity < 0 || r.PickedQuantity > task.RequestedQuantity)
             throw new InvalidOperationException("Số lượng thực lấy không hợp lệ.");
+        var orderStatus = await _db.OutboundOrders.Where(x => x.Id == task.OutboundOrderId).Select(x => x.Status).SingleAsync(ct);
+        if (orderStatus is not ("Approved" or "Picking"))
+            throw new InvalidOperationException("Đơn xuất không còn ở trạng thái cho phép hoàn tất lấy hàng.");
         var balance = await _db.InventoryBalances.FirstOrDefaultAsync(x => x.CargoId == task.CargoId && x.LocationId == task.LocationId, ct)
             ?? throw new InvalidOperationException("Không tìm thấy tồn kho đã giữ.");
         balance.QuantityReserved -= task.RequestedQuantity;
@@ -178,7 +190,7 @@ public sealed class OutboundService : IOutboundService
         task.CompletedBy = userId; task.CompletedAt = DateTime.UtcNow; task.Notes = Clean(r.Notes) ?? task.Notes;
         var detail = await _db.OutboundOrderDetails.FirstAsync(x => x.OutboundOrderId == task.OutboundOrderId && x.CargoId == task.CargoId, ct);
         detail.ReleasedQuantity += r.PickedQuantity;
-        await _db.SaveChangesAsync(ct);
+        await _db.SaveChangesAsync(ct); await tx.CommitAsync(ct);
         return await PickingDtoAsync(id, ct);
     }
 
