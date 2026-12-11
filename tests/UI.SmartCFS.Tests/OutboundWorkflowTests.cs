@@ -176,6 +176,40 @@ public sealed class OutboundWorkflowTests
     }
 
     [Fact]
+    public async Task ReleasedOrderCanHaveOnlyOneHandoverRecord()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<AppDbContext>().UseSqlite(connection).Options;
+        await using var db = new AppDbContext(options);
+        await db.Database.EnsureCreatedAsync();
+
+        var customer = new Customer { CustomerCode = "CUS-HO-UNIQUE", CompanyName = "Handover customer" };
+        var order = new OutboundOrder
+        {
+            OrderCode = "OUT-HO-UNIQUE", CustomerId = customer.Id, Status = "Released"
+        };
+        db.AddRange(customer, order);
+        await db.SaveChangesAsync();
+
+        var service = new OutboundService(db);
+        var first = await service.CreateHandoverAsync(
+            new CreateCargoHandoverRequest("HO-UNIQUE-001", order.Id, "Receiver A", null,
+                "51A-12345", "Driver A", "signature-1", null),
+            null, CancellationToken.None);
+
+        Assert.Equal("Completed", first.Status);
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.CreateHandoverAsync(
+                new CreateCargoHandoverRequest("HO-UNIQUE-002", order.Id, "Receiver B", null,
+                    "51B-12345", "Driver B", "signature-2", null),
+                null, CancellationToken.None));
+
+        Assert.Single(await db.CargoHandovers.ToListAsync());
+        Assert.Equal("HO-UNIQUE-001", (await db.CargoHandovers.SingleAsync()).HandoverCode);
+    }
+
+    [Fact]
     public async Task ReleasingOrderDeductsPickedStockAndWritesOutboundMovementOnce()
     {
         await using var connection = new SqliteConnection("Data Source=:memory:");

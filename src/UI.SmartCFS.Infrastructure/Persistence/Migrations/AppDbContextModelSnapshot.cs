@@ -1639,7 +1639,8 @@ namespace UI.SmartCFS.Infrastructure.Persistence.Migrations
                     b.HasIndex("HandoverCode")
                         .IsUnique();
 
-                    b.HasIndex("OutboundOrderId");
+                    b.HasIndex("OutboundOrderId")
+                        .IsUnique();
 
                     b.ToTable("CargoHandovers");
                 });
