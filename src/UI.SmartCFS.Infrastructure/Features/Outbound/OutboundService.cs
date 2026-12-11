@@ -1,4 +1,5 @@
-using System.Data;\nusing Microsoft.EntityFrameworkCore;
+using System.Data;
+using Microsoft.EntityFrameworkCore;
 using UI.SmartCFS.Application.Features.Outbound.DTOs;
 using UI.SmartCFS.Application.Features.Outbound.Interfaces;
 using UI.SmartCFS.Domain.Entities.Outbound;
