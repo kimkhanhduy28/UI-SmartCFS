@@ -8,9 +8,10 @@
 - Branch đang triển khai: `feature/document-ai-ocr`
 - PR: [#3 – feat(document-ai): integrate AI OCR for cargo documents](https://github.com/kimkhanhduy28/UI-SmartCFS/pull/3)
 - PR #3 vẫn **Open + Draft**, chưa merge. Không merge hoặc đổi trạng thái Draft nếu chưa có yêu cầu rõ ràng.
-- Base branch: `main`
-- Source code mới nhất cần CI xác nhận: `8807e9d06079bf4bdf03dc447aba6d64481e07a9`; các commit tài liệu sau đó: `6e34dbb`, `991c660`, `ac895ae`.
-- PR có 117 commits, 37 changed files tại lần kiểm tra gần nhất.
+- HEAD lúc cập nhật: `d067908d131f5d425733ed9c6e624487327f9a7f`.
+- PR hiện có 121 commits, 38 changed files tại lần kiểm tra trước commit test fixture mới; cần refresh metadata sau khi CI hoàn tất.
+- CI gần nhất trên source trước endpoint suite: #547 / run `48898593113` SUCCESS cả 3 jobs.
+- CI #550 / run `48899033857` trên commit `8e3ec725`: Python endpoint tests lỗi 7 case do fixture gọi nhầm module; đã sửa tại HEAD `d067908`, chờ CI xác nhận.
 
 ## 2. Công việc vừa hoàn thành
 
@@ -150,3 +151,16 @@ Các gói công việc chính cần hoàn thành:
 6. Operational acceptance: multi-user, security, sample data, deployment, end-to-end.
 
 Ưu tiên inbound và traceability trước. Không coi các nhóm trên là số lượt chat; mục tiêu là hoàn thiện và kiểm chứng từng gói nghiệp vụ.
+
+
+## Chu kỳ 03 – OCR endpoint integration tests (12/12/2026 UTC+7)
+
+- Lazy-load PaddleOCR trong `get_engine()`, để import FastAPI app không đòi runtime PaddleOCR nặng.
+- TIFF nhiều frame được xử lý theo từng frame; giới hạn 15 frame. PDF vẫn giới hạn 15 trang.
+- File ảnh/PDF hỏng trả HTTP 422; extension không hỗ trợ và upload rỗng được kiểm tra trước khi chạy OCR.
+- Thêm `ai-services/document-ocr/tests/test_ocr_api.py` với TestClient + fake OCR engine, bao phủ PDF multi-page, TIFF multi-frame, ảnh đơn, file hỏng, extension sai và upload rỗng.
+- CI cài các dependency test nhẹ, không cài PaddleOCR runtime trong job test.
+- Commits: `a338af9`, `0dd9d1d`, `8e3ec72`, `d067908`.
+- CI #550 run `48899033857` tìm thấy fixture lỗi: `app` không export `local_extraction`; đã sửa import fixture từ `ocr_ai` trong commit `d067908`. Bắt buộc đợi CI chạy lại trước khi coi test pass.
+- Việc tiếp theo: kiểm chứng CI trên HEAD; sửa test nếu còn lỗi; sau đó kiểm tra mapping Python → .NET AIRequest/AIResult → UI, rồi xử lý page-aware extraction và bộ chứng từ CFS/LCL ẩn danh.
+- Không dùng % tổng thể để đo tiến độ chu kỳ; giữ mốc 57% tạm thời đến khi audit trọng số. Không merge PR #3.
