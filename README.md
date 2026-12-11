@@ -1,0 +1,90 @@
+# U&I Smart CFS
+
+Hệ thống quản lý vận hành Container Freight Station (CFS), định hướng Modular Monolith.
+
+## Công nghệ
+
+- Backend: ASP.NET Core Web API trên .NET 10
+- Kiến trúc: Clean Architecture + Modular Monolith
+- ORM: Entity Framework Core
+- Database: MySQL 8
+- Frontend: React, TypeScript, Vite, Ant Design
+- Authentication: JWT + BCrypt
+- CI: GitHub Actions (build backend và frontend)
+
+## Cấu trúc
+
+```text
+src/
+  UI.SmartCFS.API/             # HTTP API, authentication, middleware
+  UI.SmartCFS.Application/     # DTOs và service contracts
+  UI.SmartCFS.Domain/          # Domain entities
+  UI.SmartCFS.Infrastructure/  # EF Core, persistence, service implementations
+frontend/ui-smart-cfs/         # React application
+tests/                         # Automated tests
+ai-services/                   # Future AI model services
+docs/                          # Architecture and requirements
+```
+
+## Phân hệ
+
+- Identity & RBAC: đăng ký, đăng nhập, vai trò, quyền và quản trị người dùng.
+- Master Data: khách hàng, kho, khu vực và vị trí kho.
+- Inbound: shipment, container, bill of lading, phiếu nhập và cargo.
+- Inventory: tồn kho, giao dịch nhập/xuất/điều chuyển và kiểm kê.
+- Inspection: kiểm tra hàng, sai lệch và cargo hold.
+- Outbound: đơn xuất, picking, kiểm tra, release checks và bàn giao.
+- Documents: hồ sơ chứng từ, xác minh và lịch sử phiên bản.
+- Billing: danh mục dịch vụ, bảng giá, phí, hóa đơn và thanh toán.
+- AI: quản lý yêu cầu AI, kết quả và cảnh báo.
+- Audit: nhật ký các thao tác ghi dữ liệu qua API.
+
+## Cấu hình bí mật
+
+Không commit connection string, JWT signing key hoặc mật khẩu quản trị vào Git.
+
+Backend đọc các cấu hình sau từ .NET User Secrets hoặc environment variables:
+
+- `ConnectionStrings:DefaultConnection`
+- `Jwt:Key` (Base64, tối thiểu 32 bytes)
+- `Jwt:Issuer`
+- `Jwt:Audience`
+- `BootstrapAdmin:Username` (tùy chọn)
+- `BootstrapAdmin:Email` (tùy chọn)
+- `BootstrapAdmin:FullName` (tùy chọn)
+- `BootstrapAdmin:Password` (tùy chọn, tối thiểu 12 ký tự)
+
+Bootstrap admin chỉ tạo tài khoản ADMIN nếu đủ bốn cấu hình BootstrapAdmin và hệ thống chưa có thành viên ADMIN. Seeder không ghi đè mật khẩu của tài khoản hiện có. Nếu không cấu hình BootstrapAdmin, hệ thống chỉ tạo role và permission; cần thiết lập tài khoản quản trị qua quy trình triển khai an toàn trước khi vận hành.
+
+## Chạy backend
+
+1. Cài .NET 10 SDK và MySQL 8.
+2. Tạo database riêng cho ứng dụng.
+3. Thiết lập các giá trị bí mật bằng .NET User Secrets trong project API.
+4. Chạy:
+
+```bash
+dotnet restore UISmartCFS.slnx
+dotnet build UISmartCFS.slnx
+dotnet run --project src/UI.SmartCFS.API
+```
+
+Swagger được bật trong Development. Health endpoint: `/health`.
+
+## Chạy frontend
+
+```bash
+cd frontend/ui-smart-cfs
+npm ci
+npm run dev
+```
+
+Mặc định frontend gọi API tại `http://localhost:5298/api`. Có thể ghi đè bằng biến môi trường `VITE_API_URL`.
+
+## Lưu ý triển khai
+
+- Các API nghiệp vụ yêu cầu JWT.
+- API quản trị Identity và Audit giới hạn ADMIN.
+- Các API AI hiện quản lý vòng đời request/result/alert; chưa tự gọi mô hình AI hoặc nhà cung cấp inference.
+- Document API hiện quản lý metadata, xác minh và version metadata; chưa tích hợp object storage/file upload.
+- Cần chạy build, integration tests, security review và kiểm thử nghiệp vụ với dữ liệu mẫu trước khi triển khai production.
