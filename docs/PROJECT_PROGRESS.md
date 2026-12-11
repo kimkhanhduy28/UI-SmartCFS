@@ -366,3 +366,12 @@ After an inbound receipt exists for a shipment, the bill of lading's number and 
 - Bước tiếp theo: theo dõi riêng run #579; nếu compile/test fail, lấy log lỗi cụ thể rồi sửa. Không chạy lại Python nếu source Python không đổi.
 - PR #3 vẫn Open + Draft, merged=false; không merge hoặc bỏ Draft.
 - Checkpoint tiếp theo sau khi có kết quả cuối CI #579 hoặc sau 2–3 bước công việc có ý nghĩa; luôn cập nhật cả hai file trước khi dừng.
+
+
+## Checkpoint – CI #579 đang ở .NET Build (12/12/2026 UTC+7)
+
+- Run #579 / `48901004316`, source test commit `7ef55fd15c4a6a3c96f2355f6525135a9a58c5b2`.
+- Lần poll mới nhất: Python OCR job SUCCESS; React frontend job SUCCESS; .NET backend job IN_PROGRESS tại step `Build`. Restore đã qua. .NET Test và MySQL integration chưa chạy/chưa có kết quả.
+- Không có log job hoàn tất để đọc cho .NET tại checkpoint này; chưa kết luận test mới pass/fail. Chỉ theo dõi run #579, không tạo run khác.
+- PR #3 HEAD hiện là docs-only commit `eb1cbd97457fc7766c27a5aab68de48bbc91c31f`; source tests được CI #579 kiểm chứng vẫn là `7ef55fd...`. PR Open + Draft, chưa merge.
+- Bước tiếp theo khi tiếp quản: poll run #579; sau khi .NET Build xong xem Test và MySQL integration. Nếu compile/test lỗi, đọc log job rồi sửa đúng lỗi. Nếu PASS, ghi test count từ logs và tiếp tục đóng DoD OCR integration.
