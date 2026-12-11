@@ -88,7 +88,8 @@ public sealed class InventoryWorkflowTests
         Assert.Equal(2, result.Count);
         Assert.Single(result.Single(x => x.Id == first.Id).Lines);
         Assert.Single(result.Single(x => x.Id == second.Id).Lines);
-        Assert.Equal(1m, result.Single(x => x.Id == first.Id).Lines[0].SystemQuantity);
+        Assert.Equal(5m, result.Single(x => x.Id == first.Id).Lines[0].SystemQuantity);
+        Assert.Equal(-1m, result.Single(x => x.Id == first.Id).Lines[0].Difference);
         Assert.Equal(0m, result.Single(x => x.Id == second.Id).Lines[0].Difference);
     }
 
