@@ -23,4 +23,7 @@ public sealed class InventoryCountsController : ControllerBase
     [HttpPost("{id:guid}/approve")]
     public async Task<IActionResult> Approve(Guid id,CancellationToken ct)
     {try{var x=await _service.ApproveCountAsync(id,CurrentUserId,ct);return x is null?NotFound():Ok(x);}catch(InvalidOperationException e){return Conflict(new{message=e.Message});}}
+    [HttpPost("{id:guid}/cancel")]
+    public async Task<IActionResult> Cancel(Guid id,CancellationToken ct)
+    {try{var x=await _service.CancelCountAsync(id,CurrentUserId,ct);return x is null?NotFound():Ok(x);}catch(InvalidOperationException e){return Conflict(new{message=e.Message});}}
 }
