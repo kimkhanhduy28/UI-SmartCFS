@@ -224,14 +224,18 @@ public sealed class OutboundWorkflowTests
         var updatedBalance = await db.InventoryBalances.SingleAsync();
         Assert.Equal(4m, updatedBalance.QuantityOnHand);
         Assert.Equal(0m, updatedBalance.QuantityReserved);
-        var movement = await db.InventoryMovements.SingleAsync();
-        Assert.Equal("OUT", movement.MovementType);
-        Assert.Equal(6m, movement.Quantity);
-        Assert.Equal("OUT-RELEASE-001", movement.ReferenceCode);
+        var movements = await db.InventoryMovements.OrderBy(x => x.Quantity).ToListAsync();
+        Assert.Equal(2, movements.Count);
+        Assert.All(movements, movement =>
+        {
+            Assert.Equal("OUT", movement.MovementType);
+            Assert.Equal("OUT-RELEASE-001", movement.ReferenceCode);
+        });
+        Assert.Equal(6m, movements.Sum(x => x.Quantity));
 
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
             service.UpdateOrderStatusAsync(order.Id, "Released", null, CancellationToken.None));
-        Assert.Single(await db.InventoryMovements.ToListAsync());
+        Assert.Equal(2, await db.InventoryMovements.CountAsync());
         Assert.Equal(4m, (await db.InventoryBalances.SingleAsync()).QuantityOnHand);
     }
 
