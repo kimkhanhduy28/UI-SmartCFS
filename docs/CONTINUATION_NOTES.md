@@ -9,8 +9,8 @@
 - PR: [#3 – feat(document-ai): integrate AI OCR for cargo documents](https://github.com/kimkhanhduy28/UI-SmartCFS/pull/3)
 - PR #3 vẫn **Open + Draft**, chưa merge. Không merge hoặc đổi trạng thái Draft nếu chưa có yêu cầu rõ ràng.
 - Base branch: `main`
-- HEAD ghi nhận khi tạo ghi chú: `8937ad6bdc56e8ede60b76297d0508d52ddf1ae3`
-- PR có 74 commits, 31 changed files tại lần kiểm tra gần nhất.
+- HEAD ghi nhận lần cập nhật này: `3b3a07a02882fdfe45c5e8c6b6210ebe6989c8ff`
+- PR có 77 commits, 31 changed files tại lần kiểm tra gần nhất.
 
 ## 2. Công việc vừa hoàn thành
 
@@ -31,13 +31,14 @@
 - Receipt được liên kết thông qua `CargoInspection.InboundReceiptId`. Không suy luận cargo thuộc mọi receipt của shipment; điều này tránh hiển thị receipt sai khi shipment được chia thành nhiều phiếu.
 - Đã tạo giao diện `frontend/ui-smart-cfs/src/modules/inbound/CargoTraceabilityPanel.tsx`.
 - Đã thêm mục menu **Truy vết cargo** vào `frontend/ui-smart-cfs/src/App.tsx`.
-- Đã thêm test `CargoTraceabilityReturnsLinkedInboundAndInventoryHistory` kiểm tra B/L, receipt, inspection, discrepancy, hold, movement và trường hợp không tìm thấy cargo.
+- Đã bổ sung test `CargoTraceabilityReturnsOnlyLinkedReceiptsAndChronologicalHistory` trong `InboundWorkflowTests.cs`: cargo có hai receipt được liên kết qua inspection, B/L, container, discrepancy, hold đã release, movement theo thời gian và cargo không tồn tại. Commit test: `3b3a07a`. CI riêng cho test mới cần xác nhận.
 - Các commit gần nhất:
   - `cfe5713` – API traceability service/controller/contract/DTO (các thay đổi được ghi thành các commit tuần tự trên branch).
   - `5ebeb8a` – giao diện tra cứu cargo.
   - `e1c46fd` – thêm trang vào menu ứng dụng.
-  - `c8089fc` – test traceability.
-  - `49ca1c2` – dọn biến query không sử dụng; HEAD hiện tại.
+  - `49ca1c2` – dọn biến query không sử dụng.
+  - `50c0bc7` – sửa lỗi compile do thiếu khai báo `inspectionIds` trong receipt reconciliation.
+  - `3b3a07a` – bổ sung regression test truy vết cargo; HEAD hiện tại.
 
 ## 3. CI và kiểm thử – phải kiểm tra lại trước khi kết luận
 
@@ -47,13 +48,16 @@
 - Kết quả: React frontend build SUCCESS; .NET Restore SUCCESS; .NET Build SUCCESS; Test SUCCESS; MySQL migration integration SUCCESS.
 - Đây là kết quả cho commit cũ hơn, **không chứng minh các commit traceability mới đã pass CI**.
 
-### CI #470 – mới nhất tại lúc ghi chú
-- Run ID: `48896395409`
-- Commit: `49ca1c28e1bfd4382184888c28e89aa4395f0f9b`
-- Link: https://github.com/kimkhanhduy28/UI-SmartCFS/actions/runs/48896395409
-- Trạng thái lúc kiểm tra: frontend SUCCESS; backend đang ở bước Initialize containers. Cần kiểm tra job status và kết quả .NET build/test, MySQL migration integration.
-- CI #473 – run ID `48896455045`, commit `8937ad6` (HEAD tại thời điểm này), đang queued/in progress; link: https://github.com/kimkhanhduy28/UI-SmartCFS/actions/runs/48896455045. Frontend/backend cần được xác nhận hoàn tất.
-- Nếu CI fail: lấy log, sửa nguyên nhân, commit lên đúng branch, chờ CI mới và kiểm tra lại. Không tuyên bố pass nếu chưa có kết quả success.
+### CI #470 và #473 – phát hiện lỗi compile
+- CI #470: https://github.com/kimkhanhduy28/UI-SmartCFS/actions/runs/48896395409
+- CI #473: https://github.com/kimkhanhduy28/UI-SmartCFS/actions/runs/48896455045
+- Cả hai run đều phát hiện lỗi CS0103: thiếu biến `inspectionIds` trong `InboundService.GetReceiptReconciliationAsync`. Đã lấy log xác nhận, sửa trong commit `50c0bc7`.
+
+### CI #477 và #478 – xác nhận bản sửa
+- CI #477: https://github.com/kimkhanhduy28/UI-SmartCFS/actions/runs/48896630581
+- CI #478: https://github.com/kimkhanhduy28/UI-SmartCFS/actions/runs/48896636462
+- Cả hai run trên commit `50c0bc7` đều SUCCESS: React build, .NET restore/build/test và MySQL migration integration.
+- Test traceability mới được thêm ở commit `3b3a07a`, **chưa có kết quả CI riêng** tại thời điểm cập nhật ghi chú. Cần kiểm tra CI theo HEAD mới nhất.
 - Không tuyên bố đã chạy test local; chỉ báo kết quả được GitHub Actions xác nhận.
 
 ## 4. Các điểm kỹ thuật cần lưu ý khi tiếp tục
@@ -67,8 +71,8 @@
 
 ## 5. Kế hoạch tiếp theo – ưu tiên theo thứ tự
 
-1. **Xác nhận CI #470** cho toàn bộ thay đổi truy vết vừa thêm. Sửa mọi lỗi compile/test/integration.
-2. Kiểm tra API traceability và UI thực tế; bổ sung tests cho cargo thuộc nhiều receipt, cargo chưa inspection, receipt không tồn tại, movement chronology và các quan hệ null.
+1. **Xác nhận CI cho HEAD mới nhất `3b3a07a`**, đặc biệt test traceability mới. Sửa mọi lỗi compile/test/integration.
+2. Kiểm tra API traceability và UI thực tế; bổ sung tests cho cargo chưa inspection, receipt không tồn tại, inventory balance/location và các quan hệ null.
 3. Hoàn thiện inbound: đối chiếu cargo dự kiến theo từng receipt. Hiện cargo không có ReceiptId trực tiếp, nên nếu nghiệp vụ yêu cầu biết cargo được phân bổ vào receipt trước khi inspection thì cần thiết kế quan hệ phân bổ rõ ràng, không suy luận từ shipment.
 4. Tiếp tục các gói còn lại:
    - AI/OCR: test tài liệu CFS/LCL thật, schema validation, lỗi model, human confirmation.
@@ -81,7 +85,7 @@
 
 Đọc file này trước, sau đó:
 1. Kiểm tra PR #3 và branch `feature/document-ai-ocr` để lấy HEAD thực tế (không mặc định HEAD trong ghi chú vẫn mới nhất).
-2. Kiểm tra CI #470, #473 và các run mới hơn.
+2. Kiểm tra CI #477, #478 và các run mới hơn; xác nhận test ở commit `3b3a07a`.
 3. Tiếp tục từ mục **Kế hoạch tiếp theo**, ưu tiên xác nhận CI và kiểm thử traceability.
 4. Mọi thay đổi phải commit lên branch hiện tại, không merge PR.
 5. Sau khi làm xong một nhóm việc, cập nhật file này với commit SHA, test/CI run ID và phần việc còn lại.
