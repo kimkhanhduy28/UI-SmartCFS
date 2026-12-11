@@ -78,14 +78,29 @@ public sealed class MySqlMigrationTests
         AppDbContext db, string table, string index)
     {
         await using var command = db.Database.GetDbConnection().CreateCommand();
-        command.CommandText = $"SHOW INDEX FROM `{table}` WHERE Key_name = '{index}' ORDER BY Seq_in_index";
+        command.CommandText = """
+            SELECT COLUMN_NAME, NON_UNIQUE
+            FROM information_schema.statistics
+            WHERE TABLE_SCHEMA = DATABASE()
+              AND TABLE_NAME = @table
+              AND INDEX_NAME = @index
+            ORDER BY SEQ_IN_INDEX
+            """;
+        var tableParameter = command.CreateParameter();
+        tableParameter.ParameterName = "@table";
+        tableParameter.Value = table;
+        command.Parameters.Add(tableParameter);
+        var indexParameter = command.CreateParameter();
+        indexParameter.ParameterName = "@index";
+        indexParameter.Value = index;
+        command.Parameters.Add(indexParameter);
         if (command.Connection!.State != System.Data.ConnectionState.Open)
             await command.Connection.OpenAsync();
         await using var reader = await command.ExecuteReaderAsync();
         var rows = new List<(string ColumnName, long NonUnique)>();
         while (await reader.ReadAsync())
-            rows.Add((reader.GetString(reader.GetOrdinal("Column_name")),
-                Convert.ToInt64(reader["Non_unique"])));
+            rows.Add((reader.GetString(reader.GetOrdinal("COLUMN_NAME")),
+                Convert.ToInt64(reader["NON_UNIQUE"])));
         return rows;
     }
 }
