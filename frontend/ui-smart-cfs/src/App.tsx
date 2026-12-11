@@ -8,6 +8,9 @@ import InboundPage from './modules/inbound/InboundPage'
 import InventoryPage from './modules/inventory/InventoryPage'
 import InspectionPage from './modules/inspection/InspectionPage'
 import OutboundPage from './modules/outbound/OutboundPage'
+import DocumentsPage from './modules/documents/DocumentsPage'
+import BillingPage from './modules/billing/BillingPage'
+import AIPage from './modules/ai/AIPage'
 import './App.css'
 
 const API = import.meta.env.VITE_API_URL ?? 'http://localhost:5298/api'
@@ -104,20 +107,20 @@ function Dashboard({ session, onLogout }: { session: UserSession; onLogout: () =
         <Space><Button type="text" icon={<BellOutlined />} /><Avatar icon={<UserOutlined />} /><span className="user-name">{session.fullName || session.username}</span><Button type="text" icon={<LogoutOutlined />} onClick={onLogout}>Thoát</Button></Space>
       </Layout.Header>
       <Layout.Content className="content">
-        {selected === 'master' ? <MasterDataPage client={client} /> : selected === 'inbound' ? <InboundPage client={client} /> : selected === 'inventory' ? <InventoryPage client={client} /> : selected === 'inspection' ? <InspectionPage client={client} /> : selected === 'outbound' ? <OutboundPage client={client} /> : selected === 'dashboard' ? <>
+        {selected === 'master' ? <MasterDataPage client={client} /> : selected === 'inbound' ? <InboundPage client={client} /> : selected === 'inventory' ? <InventoryPage client={client} /> : selected === 'inspection' ? <InspectionPage client={client} /> : selected === 'outbound' ? <OutboundPage client={client} /> : selected === 'documents' ? <DocumentsPage client={client} /> : selected === 'billing' ? <BillingPage client={client} /> : selected === 'ai' ? <AIPage client={client} /> : selected === 'dashboard' ? <>
           <div className="welcome"><div><Typography.Title level={2}>Xin chào, {session.fullName || session.username}</Typography.Title><Typography.Text type="secondary">Trung tâm vận hành kho CFS · Theo dõi và điều phối nghiệp vụ</Typography.Text></div><Button type="primary" icon={<SearchOutlined />} onClick={() => void loadModule('inventory')}>Tra cứu tồn kho</Button></div>
           <Row gutter={[16,16]}>
-            <Col xs={24} sm={12} xl={6}><Card><Statistic title="Phân hệ có màn hình nghiệp vụ riêng" value={5} suffix="/ 10" /></Card></Col>
+            <Col xs={24} sm={12} xl={6}><Card><Statistic title="Phân hệ có màn hình nghiệp vụ riêng" value={8} suffix="/ 10" /></Card></Col>
             <Col xs={24} sm={12} xl={6}><Card><Statistic title="Tình trạng kết nối" value="API" valueStyle={{ color: '#16a34a' }} /></Card></Col>
             <Col xs={24} sm={12} xl={6}><Card><Statistic title="Nền tảng" value=".NET 10" /></Card></Col>
             <Col xs={24} sm={12} xl={6}><Card><Statistic title="Cơ sở dữ liệu" value="MySQL" /></Card></Col>
           </Row>
           <Card title="Tiến độ dự án" className="section-card">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 12, flexWrap: 'wrap' }}>
-              <div><Typography.Title level={2} style={{ margin: 0 }}>44%</Typography.Title><Typography.Text type="secondary">Ước tính hoàn thành theo phạm vi chức năng đã có mã nguồn</Typography.Text></div>
+              <div><Typography.Title level={2} style={{ margin: 0 }}>48%</Typography.Title><Typography.Text type="secondary">Ước tính hoàn thành theo phạm vi chức năng đã có mã nguồn</Typography.Text></div>
               <Tag color="processing">Đang phát triển</Tag>
             </div>
-            <Progress percent={44} status="active" strokeWidth={12} />
+            <Progress percent={48} status="active" strokeWidth={12} />
             <Row gutter={[12, 12]} style={{ marginTop: 12 }}>
               <Col xs={24} md={8}><div className="info-tile"><b>Đã có nền tảng</b><span>Đăng nhập, cấu trúc backend, dữ liệu nghiệp vụ và kết nối API nền tảng.</span></div></Col>
               <Col xs={24} md={8}><div className="info-tile"><b>Đang ưu tiên</b><span>Danh mục kho, nhập kho, tồn kho, điều chuyển, kiểm kê và xuất kho.</span></div></Col>
