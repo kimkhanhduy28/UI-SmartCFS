@@ -38,8 +38,17 @@ public sealed class OutboundService : IOutboundService
         if (r.Lines.GroupBy(x => x.CargoId).Any(g => g.Count() > 1))
             throw new InvalidOperationException("Không nhập trùng một mặt hàng trong cùng đơn.");
         foreach (var line in r.Lines)
-            if (!await _db.Cargoes.AnyAsync(x => x.Id == line.CargoId, ct))
-                throw new InvalidOperationException($"Không tìm thấy hàng hóa {line.CargoId}.");
+        {
+            var cargoShipmentCustomerId = await (
+                from cargo in _db.Cargoes
+                join shipment in _db.Shipments on cargo.ShipmentId equals shipment.Id
+                where cargo.Id == line.CargoId
+                select (Guid?)shipment.CustomerId).SingleOrDefaultAsync(ct);
+            if (!cargoShipmentCustomerId.HasValue)
+                throw new InvalidOperationException($"Không tìm thấy hàng hóa hoặc lô hàng của {line.CargoId}.");
+            if (cargoShipmentCustomerId.Value != r.CustomerId)
+                throw new InvalidOperationException($"Hàng hóa {line.CargoId} không thuộc khách hàng của đơn xuất.");
+        }
         var order = new OutboundOrder { OrderCode = code, CustomerId = r.CustomerId,
             ReferenceNumber = Clean(r.ReferenceNumber), RequestedDate = r.RequestedDate,
             PlannedReleaseDate = r.PlannedReleaseDate, Notes = Clean(r.Notes), CreatedBy = userId, Status = "Pending" };
@@ -212,9 +221,17 @@ public sealed class OutboundService : IOutboundService
         Code(r.InspectionCode);
         if (r.ExpectedQuantity < 0 || r.ActualQuantity < 0 || string.IsNullOrWhiteSpace(r.Condition))
             throw new InvalidOperationException("Thông tin kiểm tra không hợp lệ.");
-        if (!await _db.OutboundOrders.AnyAsync(x => x.Id == r.OutboundOrderId, ct) ||
-            !await _db.OutboundOrderDetails.AnyAsync(x => x.OutboundOrderId == r.OutboundOrderId && x.CargoId == r.CargoId, ct))
-            throw new InvalidOperationException("Đơn xuất hoặc hàng hóa trong đơn không tồn tại.");
+        var order = await _db.OutboundOrders.FirstOrDefaultAsync(x => x.Id == r.OutboundOrderId, ct)
+            ?? throw new InvalidOperationException("Đơn xuất không tồn tại.");
+        if (order.Status is not ("Approved" or "Picking"))
+            throw new InvalidOperationException("Chỉ được kiểm tra hàng trong đơn đã duyệt hoặc đang lấy hàng.");
+        var orderDetail = await _db.OutboundOrderDetails.FirstOrDefaultAsync(
+            x => x.OutboundOrderId == r.OutboundOrderId && x.CargoId == r.CargoId, ct)
+            ?? throw new InvalidOperationException("Hàng hóa không thuộc đơn xuất.");
+        if (r.ExpectedQuantity != orderDetail.ApprovedQuantity)
+            throw new InvalidOperationException("Số lượng dự kiến kiểm tra phải khớp số lượng đã duyệt.");
+        if (r.ActualQuantity > r.ExpectedQuantity)
+            throw new InvalidOperationException("Số lượng thực tế không được vượt số lượng dự kiến.");
         if (await _db.OutboundInspections.AnyAsync(x => x.InspectionCode == r.InspectionCode.Trim(), ct))
             throw new InvalidOperationException("Mã kiểm tra đã tồn tại.");
         var e = new OutboundInspection { InspectionCode = r.InspectionCode.Trim(), OutboundOrderId = r.OutboundOrderId,
@@ -238,6 +255,10 @@ public sealed class OutboundService : IOutboundService
     public async Task<ReleaseCheckDto> CreateReleaseCheckAsync(CreateReleaseCheckRequest r, Guid? userId, CancellationToken ct)
     {
         Code(r.CheckCode);
+        var order = await _db.OutboundOrders.FirstOrDefaultAsync(x => x.Id == r.OutboundOrderId, ct)
+            ?? throw new InvalidOperationException("Đơn xuất không tồn tại.");
+        if (order.Status is not ("Approved" or "Picking" or "Inspected"))
+            throw new InvalidOperationException("Chỉ được kiểm tra điều kiện giải phóng trước khi đơn chuyển sang chờ giải phóng.");
         if (!await _db.OutboundOrderDetails.AnyAsync(x => x.OutboundOrderId == r.OutboundOrderId && x.CargoId == r.CargoId, ct))
             throw new InvalidOperationException("Hàng hóa không thuộc đơn xuất.");
         if (await _db.CargoReleaseChecks.AnyAsync(x => x.CheckCode == r.CheckCode.Trim(), ct))
