@@ -62,8 +62,8 @@ public sealed class DocumentService : IDocumentService
             throw new InvalidOperationException("Trạng thái chứng từ không hợp lệ.");
         var e = await _db.CargoDocuments.FirstOrDefaultAsync(x => x.Id == id, ct);
         if (e is null) return null;
-        if (status == "Verified" && !await _db.DocumentVerifications.AnyAsync(x => x.CargoDocumentId == id && x.IsValid, ct))
-            throw new InvalidOperationException("Chỉ được xác nhận chứng từ sau khi có kết quả xác minh hợp lệ.");
+        if (status == "Verified")
+            throw new InvalidOperationException("Không thể đặt trạng thái hợp lệ trực tiếp; hãy sử dụng quy trình xác minh chứng từ.");
         e.Status = status; await _db.SaveChangesAsync(ct);
         return ToDto(e);
     }
