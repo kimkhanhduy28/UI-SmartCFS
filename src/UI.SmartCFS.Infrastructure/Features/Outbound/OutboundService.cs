@@ -208,7 +208,8 @@ public sealed class OutboundService : IOutboundService
         await using var tx = await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
         var task = await _db.PickingTasks.FirstOrDefaultAsync(x => x.Id == id, ct);
         if (task is null) return null;
-        if (task.Status == "Completed") throw new InvalidOperationException("Nhiệm vụ đã hoàn tất.");
+        if (task.Status != "Pending")
+            throw new InvalidOperationException("Chỉ nhiệm vụ lấy hàng đang chờ mới được hoàn tất.");
         if (await (from countDetail in _db.InventoryCountDetails
                    join countHeader in _db.InventoryCounts on countDetail.InventoryCountId equals countHeader.Id
                    where countDetail.CargoId == task.CargoId && countDetail.LocationId == task.LocationId
@@ -222,9 +223,10 @@ public sealed class OutboundService : IOutboundService
             throw new InvalidOperationException("Đơn xuất không còn ở trạng thái cho phép hoàn tất lấy hàng.");
         var balance = await _db.InventoryBalances.FirstOrDefaultAsync(x => x.CargoId == task.CargoId && x.LocationId == task.LocationId, ct)
             ?? throw new InvalidOperationException("Không tìm thấy tồn kho đã giữ.");
+        if (balance.QuantityReserved < task.RequestedQuantity || balance.QuantityOnHand < r.PickedQuantity)
+            throw new InvalidOperationException("Số lượng tồn kho đã giữ không còn khớp với nhiệm vụ lấy hàng.");
         var unpickedQuantity = task.RequestedQuantity - r.PickedQuantity;
         balance.QuantityReserved -= unpickedQuantity;
-        if (balance.QuantityReserved < 0) throw new InvalidOperationException("Dữ liệu giữ tồn kho không hợp lệ.");
         balance.LastUpdatedAt = DateTime.UtcNow;
         task.PickedQuantity = r.PickedQuantity; task.Status = "Completed";
         task.StartedAt ??= DateTime.UtcNow;
