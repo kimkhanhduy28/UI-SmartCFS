@@ -8,7 +8,7 @@ namespace UI.SmartCFS.API.Controllers;
 
 [ApiController]
 [Route("api/outbound")]
-[Authorize]
+[Authorize(Roles = "ADMIN,MANAGER,STAFF")]
 public sealed class OutboundController : ControllerBase
 {
     private readonly IOutboundService _service;
