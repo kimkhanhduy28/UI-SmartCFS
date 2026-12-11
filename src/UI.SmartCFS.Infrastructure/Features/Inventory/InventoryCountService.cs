@@ -54,15 +54,47 @@ public sealed class InventoryCountService : IInventoryCountService
         if(!await _db.Warehouses.AnyAsync(x=>x.Id==r.WarehouseId&&x.IsActive,ct))throw new InvalidOperationException("Kho không tồn tại hoặc đã ngừng hoạt động.");
         if(r.LocationId.HasValue&&!await _db.WarehouseLocations.AnyAsync(x=>x.Id==r.LocationId&&x.IsActive&&x.Zone.WarehouseId==r.WarehouseId,ct))throw new InvalidOperationException("Vị trí không thuộc kho hoặc đã ngừng hoạt động.");
         var count=new InventoryCount{CountCode=r.CountCode.Trim(),WarehouseId=r.WarehouseId,LocationId=r.LocationId,CountDate=r.CountDate,CreatedBy=userId,Notes=Clean(r.Notes),Status="Pending"};
-        foreach(var line in r.Lines)
+        var cargoIds = r.Lines.Select(x => x.CargoId).Distinct().ToArray();
+        var locationIds = r.Lines.Select(x => x.LocationId).Distinct().ToArray();
+        var existingCargoIds = await _db.Cargoes.AsNoTracking()
+            .Where(x => cargoIds.Contains(x.Id))
+            .Select(x => x.Id).ToListAsync(ct);
+        if (existingCargoIds.Count != cargoIds.Length)
+            throw new InvalidOperationException("Có hàng hóa không tồn tại.");
+
+        var validLocations = await _db.WarehouseLocations.AsNoTracking()
+            .Where(x => locationIds.Contains(x.Id) && x.IsActive && x.Zone.WarehouseId == r.WarehouseId)
+            .Select(x => x.Id).ToListAsync(ct);
+        if (validLocations.Count != locationIds.Length ||
+            (r.LocationId.HasValue && locationIds.Any(x => x != r.LocationId.Value)))
+            throw new InvalidOperationException("Vị trí kiểm kê không hợp lệ.");
+
+        var pendingKeys = await (
+            from detail in _db.InventoryCountDetails.AsNoTracking()
+            join header in _db.InventoryCounts.AsNoTracking() on detail.InventoryCountId equals header.Id
+            where cargoIds.Contains(detail.CargoId) && locationIds.Contains(detail.LocationId)
+                && header.Status == "Pending"
+            select new { detail.CargoId, detail.LocationId }).ToListAsync(ct);
+        if (pendingKeys.Any(x => r.Lines.Any(line =>
+            line.CargoId == x.CargoId && line.LocationId == x.LocationId)))
+            throw new InvalidOperationException("Hàng hóa/vị trí này đang nằm trong một phiếu kiểm kê chờ duyệt.");
+
+        var balances = await _db.InventoryBalances.AsNoTracking()
+            .Where(x => cargoIds.Contains(x.CargoId) && locationIds.Contains(x.LocationId))
+            .ToDictionaryAsync(x => (x.CargoId, x.LocationId), x => x.QuantityOnHand, ct);
+
+        foreach (var line in r.Lines)
         {
-            if(!await _db.Cargoes.AnyAsync(x=>x.Id==line.CargoId,ct))throw new InvalidOperationException("Có hàng hóa không tồn tại.");
-            var location=await _db.WarehouseLocations.Include(x=>x.Zone).FirstOrDefaultAsync(x=>x.Id==line.LocationId&&x.IsActive&&x.Zone.WarehouseId==r.WarehouseId,ct);
-            if(location is null||(r.LocationId.HasValue&&r.LocationId.Value!=line.LocationId))throw new InvalidOperationException("Vị trí kiểm kê không hợp lệ.");
-            if(await (from detail in _db.InventoryCountDetails join header in _db.InventoryCounts on detail.InventoryCountId equals header.Id where detail.CargoId==line.CargoId&&detail.LocationId==line.LocationId&&header.Status=="Pending" select detail.Id).AnyAsync(ct))
-                throw new InvalidOperationException("Hàng hóa/vị trí này đang nằm trong một phiếu kiểm kê chờ duyệt.");
-            var balance=await _db.InventoryBalances.FirstOrDefaultAsync(x=>x.CargoId==line.CargoId&&x.LocationId==line.LocationId,ct);
-            _db.InventoryCountDetails.Add(new InventoryCountDetail{InventoryCountId=count.Id,CargoId=line.CargoId,LocationId=line.LocationId,SystemQuantity=balance?.QuantityOnHand??0,ActualQuantity=line.ActualQuantity,Notes=Clean(line.Notes)});
+            balances.TryGetValue((line.CargoId, line.LocationId), out var systemQuantity);
+            _db.InventoryCountDetails.Add(new InventoryCountDetail
+            {
+                InventoryCountId = count.Id,
+                CargoId = line.CargoId,
+                LocationId = line.LocationId,
+                SystemQuantity = systemQuantity,
+                ActualQuantity = line.ActualQuantity,
+                Notes = Clean(line.Notes)
+            });
         }
         _db.InventoryCounts.Add(count);await _db.SaveChangesAsync(ct);await tx.CommitAsync(ct);return await DtoAsync(count.Id,ct);
     }
