@@ -26,6 +26,10 @@ ai-services/                   # Future AI model services
 docs/                          # Architecture and requirements
 ```
 
+## Tiến độ dự án
+
+Theo dõi tiến độ triển khai và các tiêu chí nghiệm thu tại [docs/PROJECT_PROGRESS.md](docs/PROJECT_PROGRESS.md). Tỷ lệ trên dashboard là ước tính phát triển, không thay thế kết quả build và kiểm thử.
+
 ## Phân hệ
 
 - Identity & RBAC: đăng ký, đăng nhập, vai trò, quyền và quản trị người dùng.
