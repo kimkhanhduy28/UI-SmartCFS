@@ -160,7 +160,7 @@ public sealed class DocumentOcrController : ControllerBase
         {
             if (!extracted.ContainsKey(field.Key))
                 return BadRequest(new { message = $"Trường '{field.Key}' không tồn tại trong kết quả OCR." });
-            extracted[field.Key] = field.Value;
+            extracted[field.Key] = OcrReviewFieldNormalizer.Normalize(field.Key, field.Value);
         }
 
         output["review"] = new JsonObject
