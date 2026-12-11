@@ -18,10 +18,35 @@ public sealed class OutboundService : IOutboundService
         var q = _db.OutboundOrders.AsNoTracking().AsQueryable();
         if (!string.IsNullOrWhiteSpace(status)) q = q.Where(x => x.Status == status);
         if (customerId.HasValue) q = q.Where(x => x.CustomerId == customerId.Value);
-        var ids = await q.OrderByDescending(x => x.CreatedAt).Select(x => x.Id).ToListAsync(ct);
-        var result = new List<OutboundOrderDto>(ids.Count);
-        foreach (var id in ids) result.Add(await OrderDtoAsync(id, ct));
-        return result;
+        var headers = await q.OrderByDescending(x => x.CreatedAt).Select(x => new
+        {
+            x.Id, x.OrderCode, x.CustomerId,
+            CustomerName = _db.Customers.Where(c => c.Id == x.CustomerId)
+                .Select(c => c.CompanyName).FirstOrDefault() ?? "",
+            x.ReferenceNumber, x.RequestedDate, x.PlannedReleaseDate,
+            x.ActualReleaseDate, x.Status, x.Notes, x.CreatedAt
+        }).ToListAsync(ct);
+        if (headers.Count == 0) return Array.Empty<OutboundOrderDto>();
+
+        var orderIds = headers.Select(x => x.Id).ToArray();
+        var lines = await _db.OutboundOrderDetails.AsNoTracking()
+            .Where(x => orderIds.Contains(x.OutboundOrderId))
+            .Select(x => new
+            {
+                x.OutboundOrderId,
+                Line = new OutboundOrderLineDto(x.Id, x.CargoId,
+                    _db.Cargoes.Where(c => c.Id == x.CargoId).Select(c => c.CargoCode).FirstOrDefault() ?? "",
+                    _db.Cargoes.Where(c => c.Id == x.CargoId).Select(c => c.CargoName).FirstOrDefault() ?? "",
+                    x.RequestedQuantity, x.ApprovedQuantity, x.ReleasedQuantity, x.Unit, x.Notes)
+            }).ToListAsync(ct);
+        var linesByOrder = lines.GroupBy(x => x.OutboundOrderId)
+            .ToDictionary(x => x.Key, x => (IReadOnlyList<OutboundOrderLineDto>)x.Select(y => y.Line).ToList());
+
+        return headers.Select(order => new OutboundOrderDto(
+            order.Id, order.OrderCode, order.CustomerId, order.CustomerName, order.ReferenceNumber,
+            order.RequestedDate, order.PlannedReleaseDate, order.ActualReleaseDate, order.Status,
+            order.Notes, linesByOrder.TryGetValue(order.Id, out var orderLines)
+                ? orderLines : Array.Empty<OutboundOrderLineDto>(), order.CreatedAt)).ToList();
     }
 
     public async Task<OutboundOrderDto> CreateOrderAsync(CreateOutboundOrderRequest r, Guid? userId, CancellationToken ct)
