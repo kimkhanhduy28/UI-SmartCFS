@@ -76,6 +76,14 @@ public sealed class OutboundService : IOutboundService
                 throw new InvalidOperationException("Chưa đủ điều kiện thông quan, chứng từ, thanh toán hoặc hàng đang bị giữ.");
             if (await _db.PickingTasks.AnyAsync(x => x.OutboundOrderId == id && x.Status != "Completed", ct))
                 throw new InvalidOperationException("Vẫn còn nhiệm vụ lấy hàng chưa hoàn tất.");
+            foreach (var line in await _db.OutboundOrderDetails.Where(x => x.OutboundOrderId == id).ToListAsync(ct))
+            {
+                var picked = await _db.PickingTasks.Where(x => x.OutboundOrderId == id && x.CargoId == line.CargoId && x.Status == "Completed").SumAsync(x => x.PickedQuantity, ct);
+                if (picked < line.ApprovedQuantity)
+                    throw new InvalidOperationException($"Số lượng đã lấy chưa đủ cho hàng hóa {line.CargoId}.");
+                if (await _db.CargoHolds.AnyAsync(x => x.CargoId == line.CargoId && x.Status == "Active", ct))
+                    throw new InvalidOperationException($"Hàng hóa {line.CargoId} đang bị giữ.");
+            }
         }
         if (status == "Released")
         {
@@ -163,6 +171,7 @@ public sealed class OutboundService : IOutboundService
         balance.QuantityReserved -= task.RequestedQuantity;
         if (balance.QuantityReserved < 0) throw new InvalidOperationException("Dữ liệu giữ tồn kho không hợp lệ.");
         task.PickedQuantity = r.PickedQuantity; task.Status = "Completed";
+        task.StartedAt ??= DateTime.UtcNow;
         task.CompletedBy = userId; task.CompletedAt = DateTime.UtcNow; task.Notes = Clean(r.Notes) ?? task.Notes;
         var detail = await _db.OutboundOrderDetails.FirstAsync(x => x.OutboundOrderId == task.OutboundOrderId && x.CargoId == task.CargoId, ct);
         detail.ReleasedQuantity += r.PickedQuantity;
