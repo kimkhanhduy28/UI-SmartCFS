@@ -168,6 +168,81 @@ public sealed class InventoryWorkflowTests
         Assert.Equal(2m, updated.QuantityReserved);
     }
 
+
+    [Fact]
+    public async Task TransferMovesOnlyAvailableQuantityAndWritesSingleLedgerEntry()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<AppDbContext>().UseSqlite(connection).Options;
+        await using var db = new AppDbContext(options);
+        await db.Database.EnsureCreatedAsync();
+
+        var (warehouse, zone, sourceLocation, shipment, cargo) = CreateWarehouseCargo();
+        var destinationLocation = new WarehouseLocation
+        {
+            ZoneId = zone.Id, LocationCode = "A-02", MaxWeight = 100, MaxVolume = 100
+        };
+        var sourceBalance = new InventoryBalance
+        {
+            CargoId = cargo.Id, LocationId = sourceLocation.Id,
+            QuantityOnHand = 10, QuantityReserved = 2, Status = "Available"
+        };
+        db.AddRange(warehouse, zone, sourceLocation, destinationLocation, shipment, cargo, sourceBalance);
+        await db.SaveChangesAsync();
+
+        var service = new InventoryService(db);
+        var movement = await service.CreateMovementAsync(
+            new CreateInventoryMovementRequest(cargo.Id, sourceLocation.Id, destinationLocation.Id,
+                "TRANSFER", 3, "TRANSFER-001", "Relocate stock"),
+            null, CancellationToken.None);
+
+        Assert.Equal("TRANSFER", movement.MovementType);
+        Assert.Equal(sourceLocation.Id, movement.FromLocationId);
+        Assert.Equal(destinationLocation.Id, movement.ToLocationId);
+        Assert.Equal(3m, movement.Quantity);
+
+        var source = await db.InventoryBalances.SingleAsync(x => x.LocationId == sourceLocation.Id);
+        var destination = await db.InventoryBalances.SingleAsync(x => x.LocationId == destinationLocation.Id);
+        Assert.Equal(7m, source.QuantityOnHand);
+        Assert.Equal(2m, source.QuantityReserved);
+        Assert.Equal(5m, source.QuantityAvailable);
+        Assert.Equal(3m, destination.QuantityOnHand);
+        Assert.Equal(3m, destination.QuantityAvailable);
+        Assert.Single(await db.InventoryMovements.ToListAsync());
+    }
+
+    [Fact]
+    public async Task OutboundMovementCannotConsumeReservedStock()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<AppDbContext>().UseSqlite(connection).Options;
+        await using var db = new AppDbContext(options);
+        await db.Database.EnsureCreatedAsync();
+
+        var (warehouse, zone, location, shipment, cargo) = CreateWarehouseCargo();
+        var balance = new InventoryBalance
+        {
+            CargoId = cargo.Id, LocationId = location.Id,
+            QuantityOnHand = 5, QuantityReserved = 4, Status = "Available"
+        };
+        db.AddRange(warehouse, zone, location, shipment, cargo, balance);
+        await db.SaveChangesAsync();
+
+        var service = new InventoryService(db);
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.CreateMovementAsync(
+                new CreateInventoryMovementRequest(cargo.Id, location.Id, null,
+                    "OUT", 2, "OUT-RESERVED-001", null),
+                null, CancellationToken.None));
+
+        var unchanged = await db.InventoryBalances.SingleAsync();
+        Assert.Equal(5m, unchanged.QuantityOnHand);
+        Assert.Equal(4m, unchanged.QuantityReserved);
+        Assert.Empty(await db.InventoryMovements.ToListAsync());
+    }
+
     private static (Warehouse Warehouse, WarehouseZone Zone, WarehouseLocation Location, Shipment Shipment, Cargo Cargo)
         CreateWarehouseCargo()
     {
