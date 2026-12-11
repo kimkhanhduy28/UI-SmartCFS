@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Alert, Button, Card, Descriptions, Input, Space, Tag, Typography, Upload, message, Collapse } from 'antd'
+import { Alert, Button, Card, Descriptions, Input, Space, Tag, Typography, Upload, message, Collapse, Select } from 'antd'
 import { FileSearchOutlined, InboxOutlined, SaveOutlined, LinkOutlined } from '@ant-design/icons'
 import type { UploadFile } from 'antd'
 import axios, { type AxiosInstance } from 'axios'
@@ -34,7 +34,7 @@ export default function DocumentOcrPanel({ client, selectedDocumentId }: { clien
   const [reconciling, setReconciling] = useState(false)
   const [loading, setLoading] = useState(false)
   const [savingReview, setSavingReview] = useState(false)
-  const [historyLoading, setHistoryLoading] = useState(false)
+  const [historyLoading, setHistoryLoading] = useState(false)\n  const [draftShipmentId, setDraftShipmentId] = useState<string>()\n  const [draftContainerId, setDraftContainerId] = useState<string>()\n  const [creatingDraft, setCreatingDraft] = useState(false)
 
   const loadHistory = useCallback(async () => {
     if (!selectedDocumentId) { setHistory([]); return [] as OcrHistoryItem[] }
@@ -103,6 +103,23 @@ export default function DocumentOcrPanel({ client, selectedDocumentId }: { clien
     } finally { setReconciling(false) }
   }
 
+  const createInboundDraft = async () => {
+    if (!selectedDocumentId || !reviewRequestId || !draftShipmentId || !draftContainerId) {
+      message.warning('Chọn lô hàng và container đã được đối chiếu trước khi lập phiếu.')
+      return
+    }
+    setCreatingDraft(true)
+    try {
+      const response = await client.post('/documents/' + selectedDocumentId + '/ocr-history/' + reviewRequestId + '/inbound-draft', {
+        shipmentId: draftShipmentId, containerId: draftContainerId,
+      })
+      message.success(String(response.data?.message ?? 'Đã tạo phiếu nhập chờ kiểm đếm.'))
+    } catch (error) {
+      const detail = axios.isAxiosError(error) ? String((error.response?.data as { message?: string } | undefined)?.message ?? 'Không thể tạo phiếu nhập nháp') : 'Không thể tạo phiếu nhập nháp'
+      message.error(detail)
+    } finally { setCreatingDraft(false) }
+  }
+
   const display = (value: string | string[] | null) => Array.isArray(value) ? value.join(', ') : value || 'Không nhận diện được'
   return <Card title={<Space><FileSearchOutlined />OCR chứng từ bằng AI</Space>} style={{ marginBottom: 16 }}>
     <Typography.Paragraph type="secondary">
@@ -155,6 +172,32 @@ export default function DocumentOcrPanel({ client, selectedDocumentId }: { clien
         {Array.isArray(reconciliation.warnings) && reconciliation.warnings.length > 0
           ? <Alert type="warning" showIcon message="Cần kiểm tra đối chiếu" description={(reconciliation.warnings as string[]).join(' ')} />
           : <Alert type="success" showIcon message="Không phát hiện cảnh báo đối chiếu tự động." />}
+        <Typography.Paragraph type="secondary" style={{ marginTop: 12 }}>
+          Chỉ lập phiếu nháp khi đã rà soát kết quả OCR và xác nhận đúng lô hàng/container. Phiếu ở trạng thái Pending, chưa cộng tồn kho.
+        </Typography.Paragraph>
+        <Space wrap>
+          <Select
+            placeholder="Chọn lô hàng"
+            style={{ minWidth: 220 }}
+            value={draftShipmentId}
+            onChange={value => setDraftShipmentId(value)}
+            options={[
+              ...((Array.isArray(reconciliation.billOfLadingMatches) ? reconciliation.billOfLadingMatches : []) as Array<{ shipmentId: string; shipmentCode: string }>).map(x => ({ value: x.shipmentId, label: x.shipmentCode })),
+              ...((reconciliation.linkedShipment ? [reconciliation.linkedShipment] : []) as Array<{ id: string; shipmentCode: string }>).map(x => ({ value: x.id, label: x.shipmentCode })),
+            ].filter((x, i, all) => all.findIndex(y => y.value === x.value) === i)}
+          />
+          <Select
+            placeholder="Chọn container"
+            style={{ minWidth: 220 }}
+            value={draftContainerId}
+            onChange={value => setDraftContainerId(value)}
+            options={((Array.isArray(reconciliation.containerMatches) ? reconciliation.containerMatches : []) as Array<{ id: string; containerNumber: string }>).map(x => ({ value: x.id, label: x.containerNumber }))}
+          />
+          <Button type="primary" icon={<InboxOutlined />} onClick={() => void createInboundDraft()} loading={creatingDraft}
+            disabled={!reviewRequestId || !draftShipmentId || !draftContainerId}>
+            Tạo phiếu nhập chờ xác nhận
+          </Button>
+        </Space>
       </Card>}
       <Typography.Title level={5} style={{ marginTop: 16 }}>Văn bản OCR thô</Typography.Title>
       <pre style={{ whiteSpace: 'pre-wrap', maxHeight: 280, overflow: 'auto', background: '#f5f5f5', padding: 12, borderRadius: 8 }}>{result.fullText}</pre>
