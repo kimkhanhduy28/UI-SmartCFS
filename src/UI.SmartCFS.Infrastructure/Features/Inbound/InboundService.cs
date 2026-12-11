@@ -240,6 +240,33 @@ public sealed class InboundService : IInboundService
         if (request.Lines.GroupBy(x => new { x.CargoId, x.LocationId }).Any(g => g.Count() > 1))
             throw new InvalidOperationException("Không được trùng hàng hóa và vị trí trong cùng phiếu.");
         
+        // Physical inspection is mandatory before inventory can be increased.
+        // OCR/declaration quantities are not treated as physically received quantities.
+        foreach (var cargoGroup in request.Lines.GroupBy(x => x.CargoId))
+        {
+            var requestedQuantity = cargoGroup.Sum(x => x.Quantity);
+            var inspections = await _db.CargoInspections
+                .Where(x => x.CargoId == cargoGroup.Key &&
+                            x.InboundReceiptId == receipt.Id &&
+                            x.Status == "Completed")
+                .ToListAsync(ct);
+            if (inspections.Count == 0)
+                throw new InvalidOperationException("Hàng hóa chưa được kiểm đếm thực tế cho phiếu nhập này.");
+
+            var inspectedQuantity = inspections.Sum(x => x.ActualQuantity);
+            if (requestedQuantity > inspectedQuantity)
+                throw new InvalidOperationException("Số lượng đưa vào kho vượt số lượng đã kiểm đếm thực tế.");
+
+            var inspectionIds = inspections.Select(x => x.Id).ToArray();
+            if (await _db.CargoDiscrepancies.AnyAsync(
+                    x => inspectionIds.Contains(x.CargoInspectionId) && x.Status != "Resolved", ct))
+                throw new InvalidOperationException("Hàng hóa còn sai lệch chưa được xử lý; không thể đưa vào kho.");
+
+            if (await _db.CargoHolds.AnyAsync(
+                    x => x.CargoId == cargoGroup.Key && x.Status == "Active", ct))
+                throw new InvalidOperationException("Hàng hóa đang bị giữ; không thể đưa vào kho.");
+        }
+
         foreach (var line in request.Lines)
         {
             var cargo = await _db.Cargoes.FirstOrDefaultAsync(x => x.Id == line.CargoId && x.ShipmentId == receipt.ShipmentId, ct)
