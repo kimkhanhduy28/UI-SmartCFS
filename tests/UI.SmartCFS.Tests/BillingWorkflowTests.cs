@@ -1,0 +1,111 @@
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
+using UI.SmartCFS.Domain.Entities.Billing;
+using UI.SmartCFS.Domain.Entities.MasterData;
+using UI.SmartCFS.Infrastructure.Features.Billing;
+using UI.SmartCFS.Infrastructure.Persistence;
+using UI.SmartCFS.Application.Features.Billing.DTOs;
+using Xunit;
+
+namespace UI.SmartCFS.Tests;
+
+public sealed class BillingWorkflowTests
+{
+    [Fact]
+    public async Task PartialPaymentsUpdateOutstandingAndCompleteInvoiceOnlyAtFullAmount()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<AppDbContext>().UseSqlite(connection).Options;
+        await using var db = new AppDbContext(options);
+        await db.Database.EnsureCreatedAsync();
+
+        var (customer, invoice) = CreateInvoice();
+        db.AddRange(customer, invoice);
+        await db.SaveChangesAsync();
+
+        var billing = new BillingService(db);
+        var first = await billing.RecordPaymentAsync(invoice.Id,
+            Payment("PAY-001", 40m, "TX-001"), null, CancellationToken.None);
+
+        Assert.Equal("Completed", first.Status);
+        var partiallyPaid = await db.Invoices.SingleAsync(x => x.Id == invoice.Id);
+        Assert.Equal(40m, partiallyPaid.PaidAmount);
+        Assert.Equal(60m, partiallyPaid.OutstandingAmount);
+        Assert.Equal("PartiallyPaid", partiallyPaid.Status);
+
+        var second = await billing.RecordPaymentAsync(invoice.Id,
+            Payment("PAY-002", 60m, "TX-002"), null, CancellationToken.None);
+
+        Assert.Equal("Completed", second.Status);
+        var paid = await db.Invoices.SingleAsync(x => x.Id == invoice.Id);
+        Assert.Equal(100m, paid.PaidAmount);
+        Assert.Equal(0m, paid.OutstandingAmount);
+        Assert.Equal("Paid", paid.Status);
+    }
+
+    [Fact]
+    public async Task OverpaymentIsRejectedWithoutChangingInvoiceOrPayments()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<AppDbContext>().UseSqlite(connection).Options;
+        await using var db = new AppDbContext(options);
+        await db.Database.EnsureCreatedAsync();
+
+        var (customer, invoice) = CreateInvoice();
+        db.AddRange(customer, invoice);
+        await db.SaveChangesAsync();
+
+        var billing = new BillingService(db);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => billing.RecordPaymentAsync(
+            invoice.Id, Payment("PAY-OVER", 100.01m, "TX-OVER"), null, CancellationToken.None));
+
+        var unchanged = await db.Invoices.SingleAsync(x => x.Id == invoice.Id);
+        Assert.Equal(0m, unchanged.PaidAmount);
+        Assert.Equal("Issued", unchanged.Status);
+        Assert.Empty(await db.Payments.ToListAsync());
+    }
+
+    [Fact]
+    public async Task CancelledInvoiceRejectsPaymentWithoutCreatingPayment()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<AppDbContext>().UseSqlite(connection).Options;
+        await using var db = new AppDbContext(options);
+        await db.Database.EnsureCreatedAsync();
+
+        var (customer, invoice) = CreateInvoice();
+        invoice.Status = "Cancelled";
+        db.AddRange(customer, invoice);
+        await db.SaveChangesAsync();
+
+        var billing = new BillingService(db);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => billing.RecordPaymentAsync(
+            invoice.Id, Payment("PAY-CANCEL", 10m, "TX-CANCEL"), null, CancellationToken.None));
+
+        Assert.Equal(0m, (await db.Invoices.SingleAsync(x => x.Id == invoice.Id)).PaidAmount);
+        Assert.Empty(await db.Payments.ToListAsync());
+    }
+
+    private static (Customer Customer, Invoice Invoice) CreateInvoice()
+    {
+        var customer = new Customer { CustomerCode = "CUST-BILL-001", CompanyName = "Billing Test Customer" };
+        var invoice = new Invoice
+        {
+            InvoiceNumber = "INV-BILL-001",
+            CustomerId = customer.Id,
+            InvoiceDate = DateTime.UtcNow.Date,
+            DueDate = DateTime.UtcNow.Date.AddDays(30),
+            Subtotal = 100m,
+            TotalAmount = 100m,
+            Currency = "VND",
+            Status = "Issued"
+        };
+        return (customer, invoice);
+    }
+
+    private static RecordPaymentRequest Payment(string code, decimal amount, string transactionReference) =>
+        new(code, amount, "BankTransfer", transactionReference, "VND", DateTime.UtcNow, null);
+}
