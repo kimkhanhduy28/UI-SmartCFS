@@ -150,5 +150,63 @@ public sealed class InventoryService : IInventoryService
                 x.MovementType, x.Quantity, x.ReferenceCode, x.Notes, x.PerformedBy, x.MovementDate)).SingleAsync(ct);
     }
 
+
+    public async Task<InventorySummaryDto> GetSummaryAsync(Guid? warehouseId, CancellationToken ct)
+    {
+        var locationsQuery = from location in _db.WarehouseLocations.AsNoTracking()
+                             join zone in _db.WarehouseZones.AsNoTracking() on location.ZoneId equals zone.Id
+                             join warehouse in _db.Warehouses.AsNoTracking() on zone.WarehouseId equals warehouse.Id
+                             where !warehouseId.HasValue || warehouse.Id == warehouseId.Value
+                             select new
+                             {
+                                 Location = location,
+                                 WarehouseId = warehouse.Id,
+                                 WarehouseCode = warehouse.WarehouseCode,
+                                 WarehouseName = warehouse.WarehouseName
+                             };
+        var locations = await locationsQuery.ToListAsync(ct);
+        var locationIds = locations.Select(x => x.Location.Id).ToArray();
+        var stock = await (from balance in _db.InventoryBalances.AsNoTracking()
+                           join cargoItem in _db.Cargoes.AsNoTracking() on balance.CargoId equals cargoItem.Id
+                           where locationIds.Contains(balance.LocationId)
+                           select new
+                           {
+                               balance.LocationId,
+                               balance.QuantityOnHand,
+                               balance.QuantityReserved,
+                               Weight = cargoItem.Quantity > 0 ? (cargoItem.GrossWeight ?? 0m) / cargoItem.Quantity * balance.QuantityOnHand : 0m,
+                               Volume = cargoItem.Quantity > 0 ? (cargoItem.Volume ?? 0m) / cargoItem.Quantity * balance.QuantityOnHand : 0m
+                           }).ToListAsync(ct);
+        var locationSummaries = locations.Select(x =>
+        {
+            var rows = stock.Where(s => s.LocationId == x.Location.Id).ToList();
+            var onHand = rows.Sum(s => s.QuantityOnHand);
+            var reserved = rows.Sum(s => s.QuantityReserved);
+            var weight = rows.Sum(s => s.Weight);
+            var volume = rows.Sum(s => s.Volume);
+            var maxWeight = x.Location.MaxWeight;
+            var maxVolume = x.Location.MaxVolume;
+            return new InventoryLocationCapacityDto(x.Location.Id, x.Location.LocationCode,
+                x.WarehouseCode, x.WarehouseName, onHand, reserved, onHand - reserved, weight,
+                maxWeight, maxWeight is > 0 ? Math.Round(weight / maxWeight.Value * 100m, 2) : null,
+                volume, maxVolume, maxVolume is > 0 ? Math.Round(volume / maxVolume.Value * 100m, 2) : null);
+        }).ToList();
+        var warehouses = locations.GroupBy(x => new { x.WarehouseId, x.WarehouseCode, x.WarehouseName })
+            .Select(group =>
+            {
+                var rows = locationSummaries.Where(x => x.WarehouseCode == group.Key.WarehouseCode).ToList();
+                return new InventoryWarehouseSummaryDto(group.Key.WarehouseId, group.Key.WarehouseCode,
+                    group.Key.WarehouseName, rows.Count, rows.Count(x => x.QuantityOnHand > 0),
+                    rows.Sum(x => x.QuantityOnHand), rows.Sum(x => x.QuantityReserved),
+                    rows.Sum(x => x.QuantityAvailable), rows.Sum(x => x.OccupiedWeight),
+                    rows.Sum(x => x.OccupiedVolume), rows);
+            }).OrderBy(x => x.WarehouseCode).ToList();
+        return new InventorySummaryDto(locationSummaries.Count,
+            locationSummaries.Count(x => x.QuantityOnHand > 0),
+            locationSummaries.Sum(x => x.QuantityOnHand),
+            locationSummaries.Sum(x => x.QuantityReserved),
+            locationSummaries.Sum(x => x.QuantityAvailable), warehouses);
+    }
+
     private static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 }
