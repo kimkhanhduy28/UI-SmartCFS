@@ -20,6 +20,7 @@ using UI.SmartCFS.Infrastructure.Features.Billing;
 using UI.SmartCFS.Application.Features.AI.Interfaces;
 using UI.SmartCFS.Infrastructure.Features.AI;
 using UI.SmartCFS.Infrastructure.Persistence;
+using UI.SmartCFS.API.Middleware;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -97,6 +98,7 @@ if (app.Environment.IsDevelopment())
 app.UseHttpsRedirection();
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseMiddleware<AuditLogMiddleware>();
 app.MapControllers();
 
 await using (var scope = app.Services.CreateAsyncScope())
