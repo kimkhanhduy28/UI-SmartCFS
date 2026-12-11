@@ -75,8 +75,8 @@ public sealed class OutboundService : IOutboundService
         };
         if (!transitions.TryGetValue(e.Status, out var nextStatuses) || !nextStatuses.Contains(status))
             throw new InvalidOperationException($"Trạng thái hiện tại của đơn xuất không hợp lệ hoặc không cho phép chuyển sang {status}.");
-        if (status == "Cancelled" && await _db.PickingTasks.AnyAsync(x => x.OutboundOrderId == id, ct))
-            throw new InvalidOperationException("Không thể hủy đơn đã phát sinh nhiệm vụ lấy hàng; cần xử lý các nhiệm vụ và lượng hàng giữ chỗ trước.");
+        if (status == "Cancelled" && await _db.PickingTasks.AnyAsync(x => x.OutboundOrderId == id && (x.Status != "Cancelled" || x.PickedQuantity > 0), ct))
+            throw new InvalidOperationException("Chỉ được hủy đơn khi mọi nhiệm vụ lấy hàng đã hủy và chưa có hàng nào được lấy.");
         if (status == "Picking" && !await _db.PickingTasks.AnyAsync(x => x.OutboundOrderId == id, ct))
             throw new InvalidOperationException("Cần tạo nhiệm vụ lấy hàng trước khi chuyển sang Picking.");
         if (status == "Inspected")
@@ -183,7 +183,7 @@ public sealed class OutboundService : IOutboundService
         if (await _db.CargoHolds.AnyAsync(x => x.CargoId == r.CargoId && x.Status == "Active", ct))
             throw new InvalidOperationException("Hàng hóa đang bị giữ.");
         var alreadyPicked = await _db.PickingTasks.Where(x => x.OutboundOrderId == r.OutboundOrderId && x.CargoId == r.CargoId && x.Status == "Completed").SumAsync(x => x.PickedQuantity, ct);
-        var pending = await _db.PickingTasks.Where(x => x.OutboundOrderId == r.OutboundOrderId && x.CargoId == r.CargoId && x.Status != "Completed").SumAsync(x => x.RequestedQuantity, ct);
+        var pending = await _db.PickingTasks.Where(x => x.OutboundOrderId == r.OutboundOrderId && x.CargoId == r.CargoId && x.Status is not ("Completed" or "Cancelled")).SumAsync(x => x.RequestedQuantity, ct);
         if (alreadyPicked + pending + r.RequestedQuantity > detail.ApprovedQuantity)
             throw new InvalidOperationException("Tổng số lượng lấy vượt số lượng đã duyệt.");
         balance.QuantityReserved += r.RequestedQuantity; balance.LastUpdatedAt = DateTime.UtcNow;
@@ -215,6 +215,33 @@ public sealed class OutboundService : IOutboundService
         var detail = await _db.OutboundOrderDetails.FirstAsync(x => x.OutboundOrderId == task.OutboundOrderId && x.CargoId == task.CargoId, ct);
         detail.ReleasedQuantity += r.PickedQuantity;
         await _db.SaveChangesAsync(ct); await tx.CommitAsync(ct);
+        return await PickingDtoAsync(id, ct);
+    }
+
+    public async Task<PickingTaskDto?> CancelPickingTaskAsync(Guid id, Guid? userId, CancellationToken ct)
+    {
+        await using var tx = await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+        var task = await _db.PickingTasks.FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (task is null) return null;
+        if (task.Status != "Pending")
+            throw new InvalidOperationException("Chỉ nhiệm vụ lấy hàng đang chờ mới được hủy.");
+        var orderStatus = await _db.OutboundOrders.Where(x => x.Id == task.OutboundOrderId)
+            .Select(x => x.Status).SingleAsync(ct);
+        if (orderStatus is not ("Approved" or "Picking"))
+            throw new InvalidOperationException("Đơn xuất không còn ở trạng thái cho phép hủy nhiệm vụ.");
+        var balance = await _db.InventoryBalances.FirstOrDefaultAsync(
+            x => x.CargoId == task.CargoId && x.LocationId == task.LocationId, ct)
+            ?? throw new InvalidOperationException("Không tìm thấy tồn kho đã giữ.");
+        balance.QuantityReserved -= task.RequestedQuantity;
+        if (balance.QuantityReserved < 0)
+            throw new InvalidOperationException("Dữ liệu giữ tồn kho không hợp lệ.");
+        balance.LastUpdatedAt = DateTime.UtcNow;
+        task.Status = "Cancelled";
+        task.CompletedBy = userId;
+        task.CompletedAt = DateTime.UtcNow;
+        task.Notes = Clean("Đã hủy nhiệm vụ lấy hàng." + (string.IsNullOrWhiteSpace(task.Notes) ? "" : " " + task.Notes));
+        await _db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
         return await PickingDtoAsync(id, ct);
     }
 
