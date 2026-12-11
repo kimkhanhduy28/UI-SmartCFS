@@ -37,9 +37,41 @@ public sealed class MySqlMigrationTests
             ("LocationId", 0L)
         }, countLineIndex);
 
+        // Verify the unique CountCode index rejects duplicate writes at the MySQL boundary.
+        var warehouseId = Guid.NewGuid();
+        await ExecuteAsync(db, """
+            INSERT INTO Warehouses (Id, WarehouseCode, WarehouseName, TotalArea, IsActive, CreatedAt)
+            VALUES (@id, 'MYSQL-TEST-WH', 'MySQL Integration Warehouse', 100, 1, UTC_TIMESTAMP(6))
+            """, ("@id", warehouseId.ToString()));
+        await ExecuteAsync(db, """
+            INSERT INTO InventoryCounts (Id, CountCode, WarehouseId, CountDate, Status, CreatedAt)
+            VALUES (@id, 'MYSQL-COUNT-DUP', @warehouseId, UTC_TIMESTAMP(6), 'Pending', UTC_TIMESTAMP(6))
+            """, ("@id", Guid.NewGuid().ToString()), ("@warehouseId", warehouseId.ToString()));
+        await Assert.ThrowsAsync<System.Data.Common.DbException>(() => ExecuteAsync(db, """
+            INSERT INTO InventoryCounts (Id, CountCode, WarehouseId, CountDate, Status, CreatedAt)
+            VALUES (@id, 'MYSQL-COUNT-DUP', @warehouseId, UTC_TIMESTAMP(6), 'Pending', UTC_TIMESTAMP(6))
+            """, ("@id", Guid.NewGuid().ToString()), ("@warehouseId", warehouseId.ToString())));
+
         // A second migration pass must be idempotent and leave the same migration history.
         await db.Database.MigrateAsync();
         Assert.Equal(applied, (await db.Database.GetAppliedMigrationsAsync()).ToArray());
+    }
+
+    private static async Task<int> ExecuteAsync(
+        AppDbContext db, string sql, params (string Name, object Value)[] parameters)
+    {
+        await using var command = db.Database.GetDbConnection().CreateCommand();
+        command.CommandText = sql;
+        foreach (var (name, value) in parameters)
+        {
+            var parameter = command.CreateParameter();
+            parameter.ParameterName = name;
+            parameter.Value = value;
+            command.Parameters.Add(parameter);
+        }
+        if (command.Connection!.State != System.Data.ConnectionState.Open)
+            await command.Connection.OpenAsync();
+        return await command.ExecuteNonQueryAsync();
     }
 
     private static async Task<List<(string ColumnName, long NonUnique)>> ReadIndexAsync(
