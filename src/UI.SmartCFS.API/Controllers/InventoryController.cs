@@ -1,0 +1,36 @@
+using System.Security.Claims;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using UI.SmartCFS.Application.Features.Inventory.DTOs;
+using UI.SmartCFS.Application.Features.Inventory.Interfaces;
+
+namespace UI.SmartCFS.API.Controllers;
+
+[ApiController]
+[Route("api/inventory")]
+[Authorize]
+public sealed class InventoryController : ControllerBase
+{
+    private readonly IInventoryService _service;
+    public InventoryController(IInventoryService service) => _service = service;
+
+    [HttpGet("balances")]
+    public async Task<IActionResult> GetBalances([FromQuery] Guid? locationId, [FromQuery] Guid? cargoId, CancellationToken ct) =>
+        Ok(await _service.GetBalancesAsync(locationId, cargoId, ct));
+
+    [HttpGet("movements")]
+    public async Task<IActionResult> GetMovements([FromQuery] Guid? cargoId, [FromQuery] DateTime? from,
+        [FromQuery] DateTime? to, CancellationToken ct)
+    {
+        try { return Ok(await _service.GetMovementsAsync(cargoId, from, to, ct)); }
+        catch (InvalidOperationException e) { return BadRequest(new { message = e.Message }); }
+    }
+
+    [HttpPost("movements")]
+    public async Task<IActionResult> CreateMovement(CreateInventoryMovementRequest request, CancellationToken ct)
+    {
+        Guid? userId = Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ? id : null;
+        try { return Ok(await _service.CreateMovementAsync(request, userId, ct)); }
+        catch (InvalidOperationException e) { return Conflict(new { message = e.Message }); }
+    }
+}
