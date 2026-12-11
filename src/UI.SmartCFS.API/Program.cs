@@ -9,6 +9,8 @@ using UI.SmartCFS.Application.Features.Inbound.Interfaces;
 using UI.SmartCFS.Infrastructure.Features.Inbound;
 using UI.SmartCFS.Application.Features.Inventory.Interfaces;
 using UI.SmartCFS.Infrastructure.Features.Inventory;
+using UI.SmartCFS.Application.Features.Inspection.Interfaces;
+using UI.SmartCFS.Infrastructure.Features.Inspection;
 using UI.SmartCFS.Infrastructure.Persistence;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -28,6 +30,7 @@ builder.Services.AddScoped<IIdentityManagementService, IdentityManagementService
 builder.Services.AddScoped<IMasterDataService, MasterDataService>();
 builder.Services.AddScoped<IInboundService, InboundService>();
 builder.Services.AddScoped<IInventoryService, InventoryService>();
+builder.Services.AddScoped<IInspectionService, InspectionService>();
 
 var jwtKey = builder.Configuration["Jwt:Key"]
     ?? throw new InvalidOperationException("Thiếu cấu hình Jwt:Key.");
