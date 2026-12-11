@@ -145,7 +145,7 @@ export default function DocumentOcrPanel({ client, selectedDocumentId }: { clien
     </Button>
     {result && <>
       <Alert style={{ marginTop: 16 }} type="warning" showIcon message="Kết quả AI cần được nhân viên kiểm tra trước khi sử dụng." />
-      {(result.warnings ?? []).map((warning, index) => <Alert key={index} style={{ marginTop: 8 }} type="warning" showIcon message={warning} />)
+      {(result.warnings ?? []).map((warning, index) => <Alert key={index} style={{ marginTop: 8 }} type="warning" showIcon message={warning} />)}
       <Descriptions bordered size="small" column={{ xs: 1, sm: 2 }} style={{ marginTop: 12 }}>
         <Descriptions.Item label="Tệp">{result.fileName}</Descriptions.Item>
         <Descriptions.Item label="Loại chứng từ"><Tag color="blue">{result.documentType}</Tag></Descriptions.Item>
