@@ -374,7 +374,8 @@ namespace UI.SmartCFS.Infrastructure.Persistence.Migrations
 
                     b.Property<string>("TransactionReference")
                         .IsRequired()
-                        .HasColumnType("longtext");
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)");
 
                     b.HasKey("Id");
 

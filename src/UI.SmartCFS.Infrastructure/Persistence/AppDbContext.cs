@@ -627,6 +627,10 @@ public class AppDbContext : DbContext
             .IsUnique();
 
         modelBuilder.Entity<Payment>()
+            .Property(x => x.TransactionReference)
+            .HasMaxLength(100);
+
+        modelBuilder.Entity<Payment>()
             .HasIndex(x => x.TransactionReference)
             .IsUnique();
 
