@@ -19,5 +19,6 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\UI.SmartCFS.Infrastructure\UI.SmartCFS.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\UI.SmartCFS.API\UI.SmartCFS.API.csproj" />
   </ItemGroup>
 </Project>
