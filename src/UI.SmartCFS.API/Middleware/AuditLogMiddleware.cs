@@ -23,11 +23,11 @@ public sealed class AuditLogMiddleware
                 var db=scope.ServiceProvider.GetRequiredService<AppDbContext>();
                 Guid? userId=Guid.TryParse(context.User.FindFirstValue(ClaimTypes.NameIdentifier),out var id)?id:null;
                 var segments=context.Request.Path.Value?.Split('/',StringSplitOptions.RemoveEmptyEntries)??[];
-                var entityName=segments.Length>1?segments[1]:"Unknown";
+                var entityName=segments.Length>2?segments[2]:"Unknown";
                 var entityId=segments.FirstOrDefault(x=>Guid.TryParse(x,out _));
                 db.AuditLogs.Add(new AuditLog
                 {
-                    UserId=userId,Action=$"{method} {context.Response.StatusCode}",
+                    UserId=userId,Action=$"{method} {context.Request.Path.Value} [{context.Response.StatusCode}]",
                     EntityName=entityName.Length>100?entityName[..100]:entityName,
                     EntityId=entityId,IpAddress=context.Connection.RemoteIpAddress?.ToString(),
                     UserAgent=context.Request.Headers["User-Agent"].ToString() is {Length:>0} ua?ua[..Math.Min(ua.Length,500)]:null,
