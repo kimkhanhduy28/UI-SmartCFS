@@ -352,6 +352,7 @@ public sealed class InboundService : IInboundService
              await _db.CargoDocuments.AnyAsync(x => x.CargoId == id, ct) ||
              await _db.CargoHolds.AnyAsync(x => x.CargoId == id, ct) ||
              await _db.OutboundOrderDetails.AnyAsync(x => x.CargoId == id, ct) ||
+             await _db.PickingTasks.AnyAsync(x => x.CargoId == id, ct) ||
              await _db.InventoryCountDetails.AnyAsync(x => x.CargoId == id, ct)))
             throw new InvalidOperationException("Không thể chuyển hàng hóa sang lô khác sau khi lô hoặc hàng hóa đã phát sinh nghiệp vụ.");
         var code = r.CargoCode.Trim();
@@ -377,7 +378,12 @@ public sealed class InboundService : IInboundService
         if (await _db.InventoryBalances.AnyAsync(x => x.CargoId == id, ct) ||
             await _db.InventoryMovements.AnyAsync(x => x.CargoId == id, ct) ||
             await _db.CargoInspections.AnyAsync(x => x.CargoId == id, ct) ||
-            await _db.OutboundOrderDetails.AnyAsync(x => x.CargoId == id, ct))
+            await _db.CargoDiscrepancies.AnyAsync(x => x.CargoId == id, ct) ||
+            await _db.CargoHolds.AnyAsync(x => x.CargoId == id, ct) ||
+            await _db.CargoDocuments.AnyAsync(x => x.CargoId == id, ct) ||
+            await _db.OutboundOrderDetails.AnyAsync(x => x.CargoId == id, ct) ||
+            await _db.PickingTasks.AnyAsync(x => x.CargoId == id, ct) ||
+            await _db.InventoryCountDetails.AnyAsync(x => x.CargoId == id, ct))
             throw new InvalidOperationException("Hàng hóa đã phát sinh nghiệp vụ, không thể xóa.");
         _db.Cargoes.Remove(e); await _db.SaveChangesAsync(ct); return true;
     }
