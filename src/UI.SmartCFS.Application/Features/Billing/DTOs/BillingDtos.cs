@@ -10,3 +10,6 @@ public sealed record CreateInvoiceRequest(string InvoiceNumber, Guid CustomerId,
 public sealed record InvoiceDto(Guid Id, string InvoiceNumber, Guid CustomerId, string CustomerName, DateTime InvoiceDate, DateTime DueDate, decimal Subtotal, decimal TaxAmount, decimal TotalAmount, decimal PaidAmount, decimal OutstandingAmount, string Currency, string Status, string? Notes);
 public sealed record RecordPaymentRequest(string PaymentCode, decimal Amount, string PaymentMethod, string TransactionReference, string Currency, DateTime PaymentDate, string? Notes);
 public sealed record PaymentDto(Guid Id, string PaymentCode, Guid InvoiceId, decimal Amount, string PaymentMethod, string TransactionReference, string Currency, string Status, DateTime PaymentDate, Guid? ReceivedBy, string? Notes);
+
+public sealed record InvoiceDetailLineDto(Guid Id, Guid ServiceChargeId, string ChargeCode, string ServiceName, string Description, decimal Quantity, decimal UnitPrice, decimal Subtotal, decimal TaxAmount, decimal TotalAmount);
+public sealed record InvoiceDetailDto(InvoiceDto Invoice, IReadOnlyList<InvoiceDetailLineDto> Lines, IReadOnlyList<PaymentDto> Payments);
