@@ -236,3 +236,16 @@ User phản ánh nhiều giờ bị tiêu tốn vì mỗi lần bị ngắt quã
 - Không chạy lại CI #565 hoặc các test tương ứng khi source trong phạm vi không đổi.
 - Quy tắc checkpoint bổ sung theo yêu cầu user: sau mỗi **2–3 bước công việc có ý nghĩa**, cập nhật cả `docs/PROJECT_PROGRESS.md` và `docs/CONTINUATION_NOTES.md`; luôn cập nhật trước khi dừng phiên. Mỗi checkpoint ghi HEAD/source SHA, việc vừa làm, CI/test evidence, trạng thái chưa xong và bước kế tiếp.
 - Bước tiếp theo: kiểm tra tích hợp OCR Python → .NET DocumentOcrController/AIRequest/AIResult → history/review/reconciliation/inbound draft. Chỉ đọc và truy vết code trước; chưa thay đổi source cho đến khi xác định rõ contract gap.
+
+
+## Checkpoint – sửa contract review OCR containerNumbers (12/12/2026 UTC+7)
+
+- Phát hiện: UI biểu diễn `containerNumbers` dạng chuỗi phân tách bằng dấu phẩy; endpoint review trước đây ghi chuỗi vào JSON. Reconciliation và inbound-draft chỉ đọc mảng JSON nên container đã rà soát có thể biến mất khỏi bước đối chiếu/lập phiếu.
+- Đã sửa: `OcrReviewFieldNormalizer` chuyển giá trị containerNumbers thành mảng JSON, hỗ trợ dấu phẩy/chấm phẩy/xuống dòng, trim và loại trùng không phân biệt hoa thường; các field scalar vẫn là string.
+- Đã thêm 3 tests: container list giữ kiểu array và loại trùng; scalar giữ string; list rỗng vẫn là array rỗng.
+- Source commits liên quan: controller `a07dc17c8fedef86357b0abf40d22333c2395863`; helper cuối `e2ecc88a1f0e10ae5fc675b37fbccdfdd3297c6d`; test cuối `6016b4f0655a262a170cfaabd849db60e329f83a`. CI phải đánh giá source commit cuối này.
+- CI #575 / run `48900426146`: đã được trigger trên commit `6016b4f0655a262a170cfaabd849db60e329f83a`. Lần poll đầu: Python, .NET và React đều in_progress; Python đang cài Pydantic, .NET đang khởi tạo container, React đang cài dependencies. Chưa có kết quả PASS/FAIL.
+- CI #565 vẫn là bằng chứng PASS trước thay đổi contract; không thay thế CI #575.
+- PR #3 vẫn Open + Draft, chưa merge. Không merge hoặc bỏ Draft.
+- Bước tiếp theo: chỉ poll run #575 đến kết quả cuối; nếu .NET fail, xem đúng job/step/log rồi sửa lỗi thực tế. Sau CI, bổ sung endpoint-level tests cho review → reconciliation → inbound draft và kiểm tra history mapping; không lặp test Python/React cũ nếu không đổi source tương ứng.
+- Quy tắc checkpoint: cập nhật cả hai file sau 2–3 bước công việc có ý nghĩa và trước khi dừng phiên.
