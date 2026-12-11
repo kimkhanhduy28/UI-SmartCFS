@@ -12,6 +12,7 @@ from paddleocr import PaddleOCR
 
 from ocr_helpers import detect_type, extract_fields
 from ocr_schema import OcrResponse
+from ocr_ai import extract_with_openai, local_extraction, openai_is_configured
 
 app = FastAPI(title="U&I Smart CFS Document OCR", version="1.0.0")
 ocr_engine: PaddleOCR | None = None
@@ -77,15 +78,33 @@ async def recognize(file: UploadFile = File(...)) -> dict[str, Any]:
         if not full_text:
             raise HTTPException(422, "Không nhận diện được nội dung. Hãy thử ảnh rõ nét hơn.")
         document_type, type_confidence = detect_type(full_text)
+        extraction = local_extraction(document_type, type_confidence, extract_fields(full_text))
+        provider = "rules"
+        model_name = None
+        warnings: list[str] = []
+
+        if openai_is_configured():
+            try:
+                extraction, model_name = await extract_with_openai(full_text)
+                provider = "openai"
+            except Exception as exc:
+                # Keep the local OCR result available for human review.
+                # Never expose API keys, provider payloads, or raw exception text.
+                warnings.append(f"OpenAI extraction unavailable ({type(exc).__name__}); rule-based extraction was used.")
+
         return {
             "fileName": name,
-            "documentType": document_type,
-            "documentTypeConfidence": type_confidence,
+            "documentType": extraction.documentType,
+            "documentTypeConfidence": extraction.documentTypeConfidence,
             "pageCount": len(pages),
-            "extractedFields": extract_fields(full_text),
+            "extractedFields": extraction.extractedFields.model_dump(),
             "fullText": full_text[:50000],
             "reviewRequired": True,
             "engine": "PaddleOCR",
+            "extractionProvider": provider,
+            "extractionModel": model_name,
+            "confidenceByField": extraction.confidenceByField,
+            "warnings": warnings,
         }
     except HTTPException:
         raise
