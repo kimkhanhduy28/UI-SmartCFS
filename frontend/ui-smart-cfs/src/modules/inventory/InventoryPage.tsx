@@ -18,7 +18,8 @@ export default function InventoryPage({ client }: { client: AxiosInstance }) {
   const [tab, setTab] = useState('balances')
   const [balances, setBalances] = useState<RowData[]>([])
   const [movements, setMovements] = useState<RowData[]>([])
-  const [counts, setCounts] = useState<RowData[]>([])\n  const [summary, setSummary] = useState<RowData | null>(null)
+  const [counts, setCounts] = useState<RowData[]>([])
+  const [summary, setSummary] = useState<RowData | null>(null)
   const [cargo, setCargo] = useState<RowData[]>([])
   const [locations, setLocations] = useState<RowData[]>([])
   const [warehouses, setWarehouses] = useState<RowData[]>([])
@@ -39,14 +40,16 @@ export default function InventoryPage({ client }: { client: AxiosInstance }) {
         client.get('/inbound/cargo'),
         client.get('/master-data/locations'),
         client.get('/master-data/warehouses'),
-        client.get('/inventory/counts'),\n        client.get('/inventory/summary'),
+        client.get('/inventory/counts'),
+        client.get('/inventory/summary'),
       ])
       setBalances(Array.isArray(b.data) ? b.data : [])
       setMovements(Array.isArray(m.data) ? m.data : [])
       setCargo(Array.isArray(c.data) ? c.data : [])
       setLocations(Array.isArray(l.data) ? l.data : [])
       setWarehouses(Array.isArray(w.data) ? w.data : [])
-      setCounts(Array.isArray(ic.data) ? ic.data : [])\n      setSummary(report.data && typeof report.data === 'object' ? report.data as RowData : null)
+      setCounts(Array.isArray(ic.data) ? ic.data : [])
+      setSummary(report.data && typeof report.data === 'object' ? report.data as RowData : null)
     } catch (error) {
       message.error(errorMessage(error, 'Không tải được dữ liệu quản lý kho'))
     } finally {
@@ -170,7 +173,8 @@ export default function InventoryPage({ client }: { client: AxiosInstance }) {
     <Tabs activeKey={tab} onChange={setTab} items={[
       { key: 'balances', label: 'Tồn kho (' + balances.length + ')' },
       { key: 'movements', label: 'Lịch sử giao dịch (' + movements.length + ')' },
-      { key: 'counts', label: 'Kiểm kê (' + counts.length + ')' },\n      { key: 'reports', label: 'Báo cáo sức chứa' },
+      { key: 'counts', label: 'Kiểm kê (' + counts.length + ')' },
+      { key: 'reports', label: 'Báo cáo sức chứa' },
     ]} />
     {tab === 'balances' && <Input allowClear prefix={<SearchOutlined />} placeholder="Tìm theo mã hàng, tên hàng, vị trí..." value={query} onChange={e => setQuery(e.target.value)} style={{ maxWidth: 420, marginBottom: 12 }} />}
     {tab === 'reports' && summary && <div>
@@ -208,7 +212,7 @@ export default function InventoryPage({ client }: { client: AxiosInstance }) {
     </div>}
     {tab === 'balances' ? <Table rowKey="id" loading={loading} dataSource={filteredBalances} columns={balanceColumns} scroll={{ x: 1100 }} pagination={{ pageSize: 10, showSizeChanger: true, showTotal: n => 'Tổng ' + n + ' vị trí tồn' }} />
       : tab === 'movements' ? <Table rowKey="id" loading={loading} dataSource={movements} columns={movementColumns} scroll={{ x: 1200 }} pagination={{ pageSize: 10, showSizeChanger: true }} />
-      : <Table rowKey="id" loading={loading} dataSource={counts} columns={countColumns} scroll={{ x: 900 }} expandable={{ expandedRowRender: row => <Table rowKey="id" size="small" pagination={false} dataSource={Array.isArray(row.lines) ? row.lines as RowData[] : []} columns={[{ title: 'Mã hàng', dataIndex: 'cargoCode' }, { title: 'Vị trí', dataIndex: 'locationCode' }, { title: 'Tồn hệ thống', dataIndex: 'systemQuantity' }, { title: 'Thực tế', dataIndex: 'actualQuantity' }, { title: 'Chênh lệch', dataIndex: 'difference', render: v => <Typography.Text type={Number(v) < 0 ? 'danger' : Number(v) > 0 ? 'success' : 'secondary'}>{String(v)}</Typography.Text> }, { title: 'Ghi chú', dataIndex: 'notes' }]} /> }} pagination={{ pageSize: 10 }} />}
+      : tab === 'counts' ? <Table rowKey="id" loading={loading} dataSource={counts} columns={countColumns} scroll={{ x: 900 }} expandable={{ expandedRowRender: row => <Table rowKey="id" size="small" pagination={false} dataSource={Array.isArray(row.lines) ? row.lines as RowData[] : []} columns={[{ title: 'Mã hàng', dataIndex: 'cargoCode' }, { title: 'Vị trí', dataIndex: 'locationCode' }, { title: 'Tồn hệ thống', dataIndex: 'systemQuantity' }, { title: 'Thực tế', dataIndex: 'actualQuantity' }, { title: 'Chênh lệch', dataIndex: 'difference', render: v => <Typography.Text type={Number(v) < 0 ? 'danger' : Number(v) > 0 ? 'success' : 'secondary'}>{String(v)}</Typography.Text> }, { title: 'Ghi chú', dataIndex: 'notes' }]} /> }} pagination={{ pageSize: 10 }} /> : null}
 
     <Modal title="Ghi nhận giao dịch kho" open={movementOpen} onCancel={() => setMovementOpen(false)} onOk={() => void submitMovement()} okText="Ghi nhận" cancelText="Hủy" destroyOnHidden>
       <Form form={movementForm} layout="vertical">
