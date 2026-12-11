@@ -123,6 +123,12 @@ public sealed class OutboundService : IOutboundService
                     throw new InvalidOperationException($"Số lượng lấy thực tế chưa đủ cho hàng hóa {detail.CargoId}.");
                 foreach (var task in tasks)
                 {
+                    if (await (from countDetail in _db.InventoryCountDetails
+                               join countHeader in _db.InventoryCounts on countDetail.InventoryCountId equals countHeader.Id
+                               where countDetail.CargoId == detail.CargoId && countDetail.LocationId == task.LocationId
+                                   && countHeader.Status == "Pending"
+                               select countDetail.Id).AnyAsync(ct))
+                        throw new InvalidOperationException("Hàng hóa tại vị trí lấy đang được kiểm kê; chưa thể giải phóng đơn xuất.");
                     var balance = await _db.InventoryBalances.FirstOrDefaultAsync(
                         x => x.CargoId == detail.CargoId && x.LocationId == task.LocationId, ct);
                     if (balance is null || balance.QuantityOnHand < task.PickedQuantity)
@@ -203,6 +209,12 @@ public sealed class OutboundService : IOutboundService
         var task = await _db.PickingTasks.FirstOrDefaultAsync(x => x.Id == id, ct);
         if (task is null) return null;
         if (task.Status == "Completed") throw new InvalidOperationException("Nhiệm vụ đã hoàn tất.");
+        if (await (from countDetail in _db.InventoryCountDetails
+                   join countHeader in _db.InventoryCounts on countDetail.InventoryCountId equals countHeader.Id
+                   where countDetail.CargoId == task.CargoId && countDetail.LocationId == task.LocationId
+                       && countHeader.Status == "Pending"
+                   select countDetail.Id).AnyAsync(ct))
+            throw new InvalidOperationException("Hàng hóa tại vị trí lấy đang được kiểm kê; chưa thể hoàn tất lấy hàng.");
         if (r.PickedQuantity < 0 || r.PickedQuantity > task.RequestedQuantity)
             throw new InvalidOperationException("Số lượng thực lấy không hợp lệ.");
         var orderStatus = await _db.OutboundOrders.Where(x => x.Id == task.OutboundOrderId).Select(x => x.Status).SingleAsync(ct);
