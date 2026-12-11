@@ -1,3 +1,4 @@
+import DocumentOcrPanel from './DocumentOcrPanel'
 import { useCallback,useEffect,useState } from 'react'
 import { App,Button,Form,Input,InputNumber,Modal,Select,Space,Table,Tag,Typography,Upload } from 'antd'
 import { DownloadOutlined,PlusOutlined,ReloadOutlined,UploadOutlined } from '@ant-design/icons'
