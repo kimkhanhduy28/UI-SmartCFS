@@ -713,4 +713,67 @@ public sealed class InboundWorkflowTests
         Assert.Equal(0, await db.InventoryMovements.CountAsync());
     }
 
+
+    [Fact]
+    public async Task ReceiptReconciliationOnlyIncludesCargoInspectedOnThatReceipt()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<AppDbContext>().UseSqlite(connection).Options;
+        await using var db = new AppDbContext(options);
+        await db.Database.EnsureCreatedAsync();
+
+        var customer = new Customer { CustomerCode = "CUS-MULTI-REC", CompanyName = "Multi receipt customer" };
+        var shipment = new Shipment { ShipmentCode = "SHIP-MULTI-REC", CustomerId = customer.Id, CargoType = "LCL" };
+        var container = new Container { ContainerNumber = "CONT-MULTI-REC", ContainerType = "20GP" };
+        var cargoA = new Cargo
+        {
+            CargoCode = "CARGO-MULTI-A", ShipmentId = shipment.Id, CargoName = "First receipt cargo",
+            Quantity = 10, Unit = "PCS"
+        };
+        var cargoB = new Cargo
+        {
+            CargoCode = "CARGO-MULTI-B", ShipmentId = shipment.Id, CargoName = "Second receipt cargo",
+            Quantity = 20, Unit = "PCS"
+        };
+        var receiptA = new InboundReceipt
+        {
+            ReceiptCode = "RCV-MULTI-A", ShipmentId = shipment.Id, ContainerId = container.Id,
+            Status = "Pending"
+        };
+        var receiptB = new InboundReceipt
+        {
+            ReceiptCode = "RCV-MULTI-B", ShipmentId = shipment.Id, ContainerId = container.Id,
+            Status = "Pending"
+        };
+        var inspectionA = new CargoInspection
+        {
+            InspectionCode = "INSP-MULTI-A", CargoId = cargoA.Id, InboundReceiptId = receiptA.Id,
+            ExpectedQuantity = 10, ActualQuantity = 9, Status = "Completed", InspectedAt = DateTime.UtcNow
+        };
+        var inspectionB = new CargoInspection
+        {
+            InspectionCode = "INSP-MULTI-B", CargoId = cargoB.Id, InboundReceiptId = receiptB.Id,
+            ExpectedQuantity = 20, ActualQuantity = 20, Status = "Completed", InspectedAt = DateTime.UtcNow
+        };
+        db.AddRange(customer, shipment, container, cargoA, cargoB, receiptA, receiptB, inspectionA, inspectionB);
+        await db.SaveChangesAsync();
+
+        var service = new InboundService(db);
+        var resultA = await service.GetReceiptReconciliationAsync(receiptA.Id, CancellationToken.None);
+        var resultB = await service.GetReceiptReconciliationAsync(receiptB.Id, CancellationToken.None);
+
+        Assert.NotNull(resultA);
+        var lineA = Assert.Single(resultA.Lines);
+        Assert.Equal(cargoA.CargoCode, lineA.CargoCode);
+        Assert.Equal(10m, lineA.DeclaredQuantity);
+        Assert.Equal(9m, lineA.ActualQuantity);
+
+        Assert.NotNull(resultB);
+        var lineB = Assert.Single(resultB.Lines);
+        Assert.Equal(cargoB.CargoCode, lineB.CargoCode);
+        Assert.Equal(20m, lineB.DeclaredQuantity);
+        Assert.Equal(20m, lineB.ActualQuantity);
+    }
+
 }
