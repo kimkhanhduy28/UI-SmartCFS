@@ -97,6 +97,9 @@ async def recognize(file: UploadFile = File(...)) -> dict[str, Any]:
             type_confidence,
             extract_fields(full_text),
         )
+        full_text_truncated = len(full_text) > 50000
+        if full_text_truncated:
+            warnings = [*warnings, "Văn bản OCR vượt quá 50.000 ký tự; phần hiển thị và đầu vào AI đã được giới hạn. Cần kiểm tra các trang cuối của chứng từ."]
 
         return {
             "fileName": name,
@@ -105,6 +108,7 @@ async def recognize(file: UploadFile = File(...)) -> dict[str, Any]:
             "pageCount": len(pages),
             "extractedFields": extraction.extractedFields.model_dump(),
             "fullText": full_text[:50000],
+            "fullTextTruncated": full_text_truncated,
             "reviewRequired": True,
             "engine": "PaddleOCR",
             "extractionProvider": provider,
