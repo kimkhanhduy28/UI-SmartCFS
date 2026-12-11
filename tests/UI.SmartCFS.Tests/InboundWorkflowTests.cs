@@ -109,7 +109,13 @@ public sealed class InboundWorkflowTests
             ReceiptCode = "RCV-PUT", ShipmentId = shipment.Id, ContainerId = container.Id,
             ReceivedAt = DateTime.UtcNow, Status = "Pending"
         };
-        db.AddRange(customer, shipment, container, warehouse, zone, location, cargo, receipt);
+        var inspection = new CargoInspection
+        {
+            InspectionCode = "INSP-PUT", CargoId = cargo.Id, InboundReceiptId = receipt.Id,
+            InspectionType = "Inbound", ExpectedQuantity = 10, ActualQuantity = 10,
+            Condition = "Good", Status = "Completed", InspectedAt = DateTime.UtcNow
+        };
+        db.AddRange(customer, shipment, container, warehouse, zone, location, cargo, receipt, inspection);
         await db.SaveChangesAsync();
 
         var service = new InboundService(db);
