@@ -60,7 +60,7 @@ export default function InventoryPage({ client }: { client: AxiosInstance }) {
 
   useEffect(() => { void load() }, [load])
 
-  const locationOptions = useMemo(() => locations.map(x => ({
+  const locationOptions = useMemo(() => locations.filter(x => x.isActive !== false).map(x => ({
     label: [x.warehouseCode, x.zoneCode, x.locationCode].filter(Boolean).join(' / ') || String(x.id),
     value: String(x.id),
   })), [locations])
@@ -68,14 +68,14 @@ export default function InventoryPage({ client }: { client: AxiosInstance }) {
     label: String(x.cargoCode) + ' – ' + String(x.cargoName),
     value: String(x.id),
   })), [cargo])
-  const warehouseOptions = useMemo(() => warehouses.map(x => ({
+  const warehouseOptions = useMemo(() => warehouses.filter(x => x.isActive !== false).map(x => ({
     label: String(x.warehouseCode) + ' – ' + String(x.warehouseName),
     value: String(x.id),
   })), [warehouses])
   const countLocationOptions = useMemo(() => {
     const selectedWarehouse = warehouses.find(x => String(x.id) === String(countWarehouseId))
     return locations
-      .filter(x => !selectedWarehouse || x.warehouseCode === selectedWarehouse.warehouseCode)
+      .filter(x => x.isActive !== false && (!selectedWarehouse || x.warehouseCode === selectedWarehouse.warehouseCode))
       .map(x => ({ label: [x.warehouseCode, x.zoneCode, x.locationCode].filter(Boolean).join(' / ') || String(x.id), value: String(x.id) }))
   }, [countWarehouseId, locations, warehouses])
 
