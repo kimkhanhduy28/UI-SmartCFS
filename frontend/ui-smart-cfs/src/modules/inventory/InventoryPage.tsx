@@ -18,7 +18,7 @@ export default function InventoryPage({ client }: { client: AxiosInstance }) {
   const [tab, setTab] = useState('balances')
   const [balances, setBalances] = useState<RowData[]>([])
   const [movements, setMovements] = useState<RowData[]>([])
-  const [counts, setCounts] = useState<RowData[]>([])
+  const [counts, setCounts] = useState<RowData[]>([])\n  const [summary, setSummary] = useState<RowData | null>(null)
   const [cargo, setCargo] = useState<RowData[]>([])
   const [locations, setLocations] = useState<RowData[]>([])
   const [warehouses, setWarehouses] = useState<RowData[]>([])
@@ -33,20 +33,20 @@ export default function InventoryPage({ client }: { client: AxiosInstance }) {
   const load = useCallback(async () => {
     setLoading(true)
     try {
-      const [b, m, c, l, w, ic] = await Promise.all([
+      const [b, m, c, l, w, ic, report] = await Promise.all([
         client.get('/inventory/balances'),
         client.get('/inventory/movements'),
         client.get('/inbound/cargo'),
         client.get('/master-data/locations'),
         client.get('/master-data/warehouses'),
-        client.get('/inventory/counts'),
+        client.get('/inventory/counts'),\n        client.get('/inventory/summary'),
       ])
       setBalances(Array.isArray(b.data) ? b.data : [])
       setMovements(Array.isArray(m.data) ? m.data : [])
       setCargo(Array.isArray(c.data) ? c.data : [])
       setLocations(Array.isArray(l.data) ? l.data : [])
       setWarehouses(Array.isArray(w.data) ? w.data : [])
-      setCounts(Array.isArray(ic.data) ? ic.data : [])
+      setCounts(Array.isArray(ic.data) ? ic.data : [])\n      setSummary(report.data && typeof report.data === 'object' ? report.data as RowData : null)
     } catch (error) {
       message.error(errorMessage(error, 'Không tải được dữ liệu quản lý kho'))
     } finally {
@@ -170,9 +170,42 @@ export default function InventoryPage({ client }: { client: AxiosInstance }) {
     <Tabs activeKey={tab} onChange={setTab} items={[
       { key: 'balances', label: 'Tồn kho (' + balances.length + ')' },
       { key: 'movements', label: 'Lịch sử giao dịch (' + movements.length + ')' },
-      { key: 'counts', label: 'Kiểm kê (' + counts.length + ')' },
+      { key: 'counts', label: 'Kiểm kê (' + counts.length + ')' },\n      { key: 'reports', label: 'Báo cáo sức chứa' },
     ]} />
     {tab === 'balances' && <Input allowClear prefix={<SearchOutlined />} placeholder="Tìm theo mã hàng, tên hàng, vị trí..." value={query} onChange={e => setQuery(e.target.value)} style={{ maxWidth: 420, marginBottom: 12 }} />}
+    {tab === 'reports' && summary && <div>
+      <Row gutter={[12, 12]} style={{ marginBottom: 16 }}>
+        <Col xs={24} sm={8}><Card size="small"><Typography.Text type="secondary">Số vị trí</Typography.Text><Typography.Title level={3} style={{ margin: 0 }}>{String(summary.locationCount ?? 0)}</Typography.Title></Card></Col>
+        <Col xs={24} sm={8}><Card size="small"><Typography.Text type="secondary">Vị trí đang có hàng</Typography.Text><Typography.Title level={3} style={{ margin: 0 }}>{String(summary.occupiedLocationCount ?? 0)}</Typography.Title></Card></Col>
+        <Col xs={24} sm={8}><Card size="small"><Typography.Text type="secondary">Tổng tồn khả dụng</Typography.Text><Typography.Title level={3} style={{ margin: 0 }}>{Number(summary.quantityAvailable ?? 0).toLocaleString('vi-VN')}</Typography.Title></Card></Col>
+      </Row>
+      <Table rowKey="warehouseId" loading={loading} dataSource={Array.isArray(summary.warehouses) ? summary.warehouses as RowData[] : []}
+        columns={[
+          { title: 'Mã kho', dataIndex: 'warehouseCode' },
+          { title: 'Tên kho', dataIndex: 'warehouseName' },
+          { title: 'Vị trí có hàng', dataIndex: 'occupiedLocationCount' },
+          { title: 'Tổng vị trí', dataIndex: 'locationCount' },
+          { title: 'Tồn thực tế', dataIndex: 'quantityOnHand', align: 'right' },
+          { title: 'Đã giữ', dataIndex: 'quantityReserved', align: 'right' },
+          { title: 'Khả dụng', dataIndex: 'quantityAvailable', align: 'right' },
+          { title: 'Trọng lượng (ước tính)', dataIndex: 'occupiedWeight', align: 'right', render: v => Number(v ?? 0).toLocaleString('vi-VN') },
+          { title: 'Thể tích (ước tính)', dataIndex: 'occupiedVolume', align: 'right', render: v => Number(v ?? 0).toLocaleString('vi-VN') },
+        ]}
+        expandable={{ expandedRowRender: row => <Table rowKey="locationId" size="small" pagination={false}
+          dataSource={Array.isArray(row.locations) ? row.locations as RowData[] : []}
+          columns={[
+            { title: 'Vị trí', dataIndex: 'locationCode' },
+            { title: 'Tồn', dataIndex: 'quantityOnHand' },
+            { title: 'Trọng lượng', dataIndex: 'occupiedWeight', render: v => Number(v ?? 0).toLocaleString('vi-VN') },
+            { title: 'Tải trọng tối đa', dataIndex: 'maxWeight', render: v => v == null ? 'Không giới hạn' : Number(v).toLocaleString('vi-VN') },
+            { title: 'Dùng tải trọng', dataIndex: 'weightUsagePercent', render: v => v == null ? '—' : <Tag color={Number(v) >= 90 ? 'red' : Number(v) >= 75 ? 'orange' : 'green'}>{String(v)}%</Tag> },
+            { title: 'Thể tích', dataIndex: 'occupiedVolume', render: v => Number(v ?? 0).toLocaleString('vi-VN') },
+            { title: 'Thể tích tối đa', dataIndex: 'maxVolume', render: v => v == null ? 'Không giới hạn' : Number(v).toLocaleString('vi-VN') },
+            { title: 'Dùng thể tích', dataIndex: 'volumeUsagePercent', render: v => v == null ? '—' : <Tag color={Number(v) >= 90 ? 'red' : Number(v) >= 75 ? 'orange' : 'green'}>{String(v)}%</Tag> },
+          ]} />}
+      />
+      <Typography.Paragraph type="secondary">Trọng lượng và thể tích được ước tính theo thông tin hàng hóa đã khai báo. Vị trí không cấu hình giới hạn sẽ không có tỷ lệ sử dụng.</Typography.Paragraph>
+    </div>}
     {tab === 'balances' ? <Table rowKey="id" loading={loading} dataSource={filteredBalances} columns={balanceColumns} scroll={{ x: 1100 }} pagination={{ pageSize: 10, showSizeChanger: true, showTotal: n => 'Tổng ' + n + ' vị trí tồn' }} />
       : tab === 'movements' ? <Table rowKey="id" loading={loading} dataSource={movements} columns={movementColumns} scroll={{ x: 1200 }} pagination={{ pageSize: 10, showSizeChanger: true }} />
       : <Table rowKey="id" loading={loading} dataSource={counts} columns={countColumns} scroll={{ x: 900 }} expandable={{ expandedRowRender: row => <Table rowKey="id" size="small" pagination={false} dataSource={Array.isArray(row.lines) ? row.lines as RowData[] : []} columns={[{ title: 'Mã hàng', dataIndex: 'cargoCode' }, { title: 'Vị trí', dataIndex: 'locationCode' }, { title: 'Tồn hệ thống', dataIndex: 'systemQuantity' }, { title: 'Thực tế', dataIndex: 'actualQuantity' }, { title: 'Chênh lệch', dataIndex: 'difference', render: v => <Typography.Text type={Number(v) < 0 ? 'danger' : Number(v) > 0 ? 'success' : 'secondary'}>{String(v)}</Typography.Text> }, { title: 'Ghi chú', dataIndex: 'notes' }]} /> }} pagination={{ pageSize: 10 }} />}
