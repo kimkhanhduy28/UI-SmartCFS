@@ -1,6 +1,8 @@
 using Microsoft.EntityFrameworkCore;
 using MySql.Data.MySqlClient;
 using UI.SmartCFS.Infrastructure.Persistence;
+using UI.SmartCFS.Infrastructure.Features.Outbound;
+using UI.SmartCFS.Application.Features.Outbound.DTOs;
 using Xunit;
 
 namespace UI.SmartCFS.MySqlIntegrationTests;
@@ -100,6 +102,108 @@ public sealed class MySqlMigrationTests
         // A second migration pass must be idempotent and leave the same migration history.
         await db.Database.MigrateAsync();
         Assert.Equal(applied, (await db.Database.GetAppliedMigrationsAsync()).ToArray());
+    }
+
+    [Fact]
+    public async Task ConcurrentPickingReservationsCannotReserveMoreThanAvailableStock()
+    {
+        var connectionString = Environment.GetEnvironmentVariable("SMARTCFS_MYSQL_TEST_CONNECTION");
+        Assert.False(string.IsNullOrWhiteSpace(connectionString));
+
+        var warehouseId = Guid.NewGuid();
+        var customerId = Guid.NewGuid();
+        var shipmentId = Guid.NewGuid();
+        var cargoId = Guid.NewGuid();
+        var zoneId = Guid.NewGuid();
+        var locationId = Guid.NewGuid();
+        var orderId = Guid.NewGuid();
+        var orderDetailId = Guid.NewGuid();
+        var balanceId = Guid.NewGuid();
+
+        var options = new DbContextOptionsBuilder<AppDbContext>()
+            .UseMySQL(connectionString!)
+            .Options;
+        await using (var seed = new AppDbContext(options))
+        {
+            await seed.Database.MigrateAsync();
+            await ExecuteAsync(seed, """
+                INSERT INTO Warehouses (Id, WarehouseCode, WarehouseName, TotalArea, IsActive, CreatedAt)
+                VALUES (@id, @code, 'Concurrent Reservation Warehouse', 100, 1, UTC_TIMESTAMP(6))
+                """, ("@id", warehouseId.ToString()), ("@code", $"MYSQL-WH-{warehouseId:N}"));
+            await ExecuteAsync(seed, """
+                INSERT INTO Customers (Id, CustomerCode, CompanyName, IsActive, CreatedAt)
+                VALUES (@id, @code, 'Concurrent Reservation Customer', 1, UTC_TIMESTAMP(6))
+                """, ("@id", customerId.ToString()), ("@code", $"MYSQL-CU-{customerId:N}"));
+            await ExecuteAsync(seed, """
+                INSERT INTO Shipments (Id, ShipmentCode, CustomerId, CargoType, Status, CreatedAt)
+                VALUES (@id, @code, @customerId, 'LCL', 'Expected', UTC_TIMESTAMP(6))
+                """, ("@id", shipmentId.ToString()), ("@code", $"MYSQL-SH-{shipmentId:N}"),
+                ("@customerId", customerId.ToString()));
+            await ExecuteAsync(seed, """
+                INSERT INTO Cargoes (Id, CargoCode, ShipmentId, CargoName, Quantity, Unit, CreatedAt)
+                VALUES (@id, @code, @shipmentId, 'Concurrency Test Cargo', 10, 'PCS', UTC_TIMESTAMP(6))
+                """, ("@id", cargoId.ToString()), ("@code", $"MYSQL-CA-{cargoId:N}"),
+                ("@shipmentId", shipmentId.ToString()));
+            await ExecuteAsync(seed, """
+                INSERT INTO WarehouseZones (Id, WarehouseId, ZoneCode, ZoneName, IsActive, CreatedAt)
+                VALUES (@id, @warehouseId, @code, 'Concurrency Test Zone', 1, UTC_TIMESTAMP(6))
+                """, ("@id", zoneId.ToString()), ("@warehouseId", warehouseId.ToString()),
+                ("@code", $"MYSQL-ZN-{zoneId:N}"));
+            await ExecuteAsync(seed, """
+                INSERT INTO WarehouseLocations (Id, ZoneId, LocationCode, IsActive, CreatedAt)
+                VALUES (@id, @zoneId, @code, 1, UTC_TIMESTAMP(6))
+                """, ("@id", locationId.ToString()), ("@zoneId", zoneId.ToString()),
+                ("@code", $"MYSQL-LO-{locationId:N}"));
+            await ExecuteAsync(seed, """
+                INSERT INTO OutboundOrders (Id, OrderCode, CustomerId, RequestedDate, Status, CreatedAt)
+                VALUES (@id, @code, @customerId, UTC_TIMESTAMP(6), 'Approved', UTC_TIMESTAMP(6))
+                """, ("@id", orderId.ToString()), ("@code", $"MYSQL-OO-{orderId:N}"),
+                ("@customerId", customerId.ToString()));
+            await ExecuteAsync(seed, """
+                INSERT INTO OutboundOrderDetails
+                    (Id, OutboundOrderId, CargoId, RequestedQuantity, ApprovedQuantity, ReleasedQuantity, Unit, CreatedAt)
+                VALUES (@id, @orderId, @cargoId, 10, 10, 0, 'PCS', UTC_TIMESTAMP(6))
+                """, ("@id", orderDetailId.ToString()), ("@orderId", orderId.ToString()),
+                ("@cargoId", cargoId.ToString()));
+            await ExecuteAsync(seed, """
+                INSERT INTO InventoryBalances
+                    (Id, CargoId, LocationId, QuantityOnHand, QuantityReserved, Status, LastUpdatedAt, CreatedAt)
+                VALUES (@id, @cargoId, @locationId, 10, 0, 'Available', UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))
+                """, ("@id", balanceId.ToString()), ("@cargoId", cargoId.ToString()),
+                ("@locationId", locationId.ToString()));
+        }
+
+        var start = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        async Task<bool> TryReserveAsync(string taskCode)
+        {
+            await start.Task;
+            try
+            {
+                await using var db = new AppDbContext(options);
+                var service = new OutboundService(db);
+                await service.CreatePickingTaskAsync(
+                    new CreatePickingTaskRequest(taskCode, orderId, cargoId, locationId, 6, null, null),
+                    CancellationToken.None);
+                return true;
+            }
+            catch (Exception)
+            {
+                return false;
+            }
+        }
+
+        var first = TryReserveAsync($"MYSQL-PICK-{Guid.NewGuid():N}");
+        var second = TryReserveAsync($"MYSQL-PICK-{Guid.NewGuid():N}");
+        start.SetResult(true);
+        var results = await Task.WhenAll(first, second);
+
+        Assert.Single(results.Where(x => x));
+        await using var verify = new AppDbContext(options);
+        var balance = await verify.InventoryBalances.SingleAsync(x => x.Id == balanceId);
+        Assert.Equal(10m, balance.QuantityOnHand);
+        Assert.Equal(6m, balance.QuantityReserved);
+        Assert.Equal(4m, balance.QuantityAvailable);
+        Assert.Equal(1, await verify.PickingTasks.CountAsync(x => x.OutboundOrderId == orderId));
     }
 
     private static async Task<int> ExecuteAsync(
