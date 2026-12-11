@@ -258,3 +258,18 @@ User phản ánh nhiều giờ bị tiêu tốn vì mỗi lần bị ngắt quã
 - Chưa kết luận CI tổng thể. Chỉ tiếp tục theo dõi run #575; không tạo run khác và không chạy lại test đã PASS.
 - Rà soát nhanh `InboundService.CreateReceiptAsync`: endpoint draft OCR tạo receipt theo quy tắc đang dùng là chỉ yêu cầu shipment/container tồn tại, mã receipt hợp lệ và không trùng; draft OCR tạo mã `OCR-{requestId:N}` và status Pending. Không ghi tồn kho; physical inspection/putaway vẫn là bước riêng.
 - Bước tiếp theo: đợi .NET Build/Test/MySQL của run #575 hoàn tất. Sau đó ưu tiên test tích hợp thực tế cho review → reconciliation → inbound draft và bảo đảm AIResult history/status mapping đúng.
+
+
+## Checkpoint – CI #575 PASS toàn bộ, xác nhận log chi tiết (12/12/2026 UTC+7)
+
+- Run #575: `48900426146`, kết quả workflow completed/success trên source SHA `6016b4f0655a262a170cfaabd849db60e329f83a`.
+- Bằng chứng job logs: Python OCR `Ran 26 tests`; React `npm run build` chạy TypeScript `tsc -b` + Vite production build thành công; .NET build `Build succeeded`, `0 Error(s)`; .NET unit tests **89 passed, 0 failed, 0 skipped**; MySQL integration **3 passed, 0 failed, 0 skipped**.
+- Tổng hợp test có số đếm: Python 26 + .NET 89 + MySQL integration 3 = **118 tests PASS**; React là build check, không cộng vào test count.
+- Cảnh báo không làm fail: nullable warning CS8604 ở hai vị trí trong `MySqlMigrationTests.cs`; Node.js 20 deprecation từ GitHub Actions; Vite chunk-size warning; Node punycode/url deprecation. Theo dõi riêng, không thay đổi phạm vi OCR.
+- Sửa contract containerNumbers (UI string → JSON array) đã được CI xác nhận trên SHA `6016b4f...`; không chạy lại CI #575 khi source không đổi.
+- Rà soát UI: lịch sử hiển thị `result.status ?? request.status`, vì vậy request vẫn Completed nhưng AIResult chuyển Reviewed được thể hiện đúng; luồng UI tải history và lấy requestId từ request Completed có outputData.
+- Rà soát endpoint: history gắn theo documentId trong AIRequest.InputData; review kiểm tra document ownership; reconciliation yêu cầu review Reviewed; inbound draft yêu cầu reviewed output, B/L match shipment, container thuộc danh sách OCR và idempotency theo `OCR-{requestId:N}`; draft status Pending và không tự ghi inventory.
+- Hạng mục còn thiếu: endpoint-level automated tests xuyên review → reconciliation → inbound draft và lỗi/timeout/provider response; chưa có bằng chứng E2E cho cả luồng này. Không đánh dấu DoD tích hợp OCR cho tới khi có test.
+- PR #3 vẫn Open + Draft, merged=false; không merge hoặc bỏ Draft. HEAD cần lấy lại khi tiếp tục, vì docs checkpoint có thể tạo commit mới.
+- Bước tiếp theo: bổ sung test controller/integration cho review/reconciliation/draft với dữ liệu SQLite hoặc MySQL test fixture hiện có; kiểm tra AIRequest/AIResult history mapping và failure/timeout mapping. Không chạy lại 26 Python hoặc React build nếu không đổi các module đó.
+- Quy tắc bàn giao: sau mỗi 2–3 bước có ý nghĩa và trước khi dừng, cập nhật đồng thời hai file tiến độ.
