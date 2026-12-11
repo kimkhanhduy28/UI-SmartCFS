@@ -40,6 +40,23 @@ jobs:
           SMARTCFS_MYSQL_TEST_CONNECTION: Server=127.0.0.1;Port=3306;Database=uiscfs_integration;User ID=root;Password=smartcfs_test;
         run: dotnet test tests/UI.SmartCFS.MySqlIntegrationTests/UI.SmartCFS.MySqlIntegrationTests.csproj --configuration Release
 
+  python-ocr:
+    name: Validate Python OCR helpers
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ai-services/document-ocr
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Compile OCR service
+        run: python -m compileall -q .
+      - name: Test extraction helpers
+        run: python -m unittest discover -s tests -v
+
   frontend:
     name: Build React frontend
     runs-on: ubuntu-latest
