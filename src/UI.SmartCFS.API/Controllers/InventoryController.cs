@@ -24,9 +24,14 @@ public sealed class InventoryController : ControllerBase
 
     [HttpGet("movements")]
     public async Task<IActionResult> GetMovements([FromQuery] Guid? cargoId, [FromQuery] DateTime? from,
-        [FromQuery] DateTime? to, CancellationToken ct)
+        [FromQuery] DateTime? to, [FromQuery] string? movementType, [FromQuery] Guid? locationId,
+        [FromQuery] string? referenceCode, CancellationToken ct)
     {
-        try { return Ok(await _service.GetMovementsAsync(cargoId, from, to, ct)); }
+        try
+        {
+            return Ok(await _service.GetMovementsAsync(
+                cargoId, from, to, ct, movementType, locationId, referenceCode));
+        }
         catch (InvalidOperationException e) { return BadRequest(new { message = e.Message }); }
     }
 
