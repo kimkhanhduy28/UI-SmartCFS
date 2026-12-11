@@ -1,0 +1,106 @@
+# Project Progress — U&I Smart CFS
+
+> Updated: 2026-12-12  
+> Branch: `feature/identity-auth`  
+> Overall source-code progress estimate: **57%** (not an acceptance or production-readiness score).
+
+## How the percentage is estimated
+
+The estimate is a planning indicator based on visible implementation breadth. A feature is not considered verified merely because a screen or API contract exists. Build, automated tests, and end-to-end workflow checks are still required before raising the score.
+
+| Workstream | Current state | Next acceptance evidence |
+|---|---|---|
+| Repository and architecture | Base solution and modular structure present | Clean restore/build |
+| Identity and access | Login foundation plus user administration, account status, role assignment and role-permission UI connected to ADMIN-only APIs | Verify all role/permission boundaries and last-admin protection with HTTP authorization tests |
+| Master data | Frontend page and API integration present; active warehouse → zone → location hierarchy is enforced; active children prevent parent deactivation; populated zones and stocked/operational locations cannot be reassigned; locations with pending counts cannot be deactivated; SQLite tests cover inactive parent rejection and stocked-location reassignment protection | Expand CRUD validation and MySQL integration tests |
+| Inbound | Shipment/container/BOL/receipt/cargo screens; receipt putaway status check and stock writes run in one serializable transaction; stored receipts are read-only in the UI; per-line putaway notes are supported; API rejects direct status changes to Stored; cargo identity and stock-calculation fields are protected after stock or operational history exists; cargo records referenced by holds, discrepancies, documents, inventory counts or picking tasks cannot be deleted, and held cargo cannot be reassigned; shipment customer ownership cannot change after operational records exist; cargo cannot be reassigned to another shipment after linked operations and new cargo requires an active customer | Verify DTO mapping, partial-receipt business rules and complete receipt-to-stock workflow with integration tests |
+| Inventory | Balance/movement/count UI and warehouse capacity report present; serializable movement/count transactions, pending-count stock freeze, approval adjustments, reserved-stock guard, unique database constraints for count codes and cargo/location lines, per-warehouse totals and per-location weight/volume utilization estimates implemented; count location selectors are filtered by selected warehouse and stale locations are cleared when warehouse changes; pending count sheets can be cancelled to release the movement freeze; count listing now loads headers/details in batches rather than one query per sheet | Add MySQL multi-connection coverage for transfers, count adjustments and concurrent movement-versus-count operations; reconcile capacity and stock reports against operational data |
+| Inspection | Frontend workflow page connected; inspection receipt must belong to the cargo shipment; discrepancy quantities/severity validated; hold creation and release plus discrepancy resolution use serializable transactions | Inspection/discrepancy/hold end-to-end flow and concurrency tests |
+| Outbound | Backend workflow and frontend order, picking, inspection, release-check and handover screens connected; serializable order transitions, picking reservation/completion/cancellation, inspection and release-check creation; unpicked quantities release reservations at task completion while picked quantities remain reserved until final release; final release deducts on-hand and reserved quantities atomically and records OUT movements; picking task cancellation restores reserved stock; customer ownership and per-line inspection checks enforced; one handover per order; picking UI filters cargo to the selected order and source locations to available stock; actual picked quantity uses a controlled dialog; cancelled tasks cannot be completed and reserved/on-hand balances are revalidated before completion; released quantity is finalized only at actual order release | Extend MySQL integration from concurrent reservation to completion, cancellation, release and handover; run full UI/API acceptance with realistic role accounts |
+| Documents | Metadata, verification and serialized version APIs; authenticated upload/download endpoints; local disk storage outside web root; 20 MB limit and extension allowlist; each upload updates metadata, adds a version and resets verification to Pending; stored paths are generated and traversal-checked | Verify storage permissions, backup/restore, multi-instance shared storage, file-content validation and upload/download integration tests |
+| Billing | Service types, rates, charges, invoices and payments connected to backend APIs; invoice issuance and payment balance checks use Serializable transactions; charge creation now selects the latest active general rate effective on the charge date when no manual unit price is supplied, falls back to the service default when no rate applies, snapshots the applied price/currency, and rounds monetary values away from zero; invoice UI filters selectable pending charges to the selected customer; invoice detail API and UI now show immutable invoice lines, service descriptions, totals and payment history | Validate pricing/tax rules, concurrent invoice/payment attempts and payment reconciliation with integration tests; customer-tier pricing awaits a customer classification field |
+| AI | Frontend request/result/alert management connected; Ollama-compatible local inference endpoint now executes requests, persists results and records Failed state; UI has a Run AI action | Configure and verify Ollama with a real model; add task-specific structured output validation, quality gates and inference integration tests |
+| Audit and reports | ADMIN-only audit log API plus warehouse stock/capacity and audit report workspace connected | Validate audit completeness, filters, exports and operational report reconciliation |
+| Security and quality | Internal business APIs require ADMIN/MANAGER/STAFF; identity and audit endpoints are ADMIN-only; login/register use IP-based rate limiting and request validation; expired frontend sessions are cleared and HTTP 401 responses return users to login. Last-active-admin safeguards use Serializable transactions. HTTP-level API tests verify 401/403/allowed-role behavior. MySQL 8 integration now verifies migrations, unique constraints and simultaneous picking reservation invariants. | Add rate-limit and customer-data scoping tests; complete security review and broader multi-connection coverage |
+
+## Immediate priority: warehouse operations
+
+1. Master data: warehouses, zones, locations and capacity rules.
+2. Cargo and inbound receipt validation.
+3. Putaway: assign received cargo to warehouse locations, enforce configured weight/volume capacity, and update stock atomically.
+4. Stock: on-hand, reserved, available and movement ledger.
+5. Transfers: source/destination validation, destination capacity checks, and atomic stock movement.
+6. Counting: system snapshot, actual count, variance approval and adjustment ledger.
+7. Outbound: reservation, picking, inspection, release and handover.
+8. Traceability: search by cargo, shipment, receipt, location and reference.
+
+## MySQL deployment preflight
+
+Before applying `20261212000000_InventoryCountUniqueness` to an existing database, run `scripts/preflight_inventory_count_uniqueness.sql`. It reports duplicate count codes, count codes longer than 50 characters, and duplicate cargo/location lines within a count sheet. The script is read-only; operators must reconcile any returned records and preserve the inventory audit trail before migration. A clean-database CI migration pass does not prove an existing production database is free of these conflicts.
+
+## Quality gates before calling a module complete
+
+- Backend and frontend build pass.
+- DTOs, routes and UI payloads match exactly.
+- Invalid quantities and unavailable stock are rejected.
+- Multi-step stock changes are transactional.
+- Duplicate submissions do not create duplicate stock movements.
+- Authorization is tested for allowed and denied roles.
+- Integration tests cover the complete business workflow.
+
+## Latest verification evidence
+
+The latest consolidated CI run for commit `b2a6d764` passed frontend build, backend build and all **43 relational SQLite tests** (0 failed, 0 skipped). It includes tests for inventory transfer ledger integrity, reserved-stock protection, and database uniqueness of inventory count codes and cargo/location lines. The related migration and EF model snapshot compile successfully. MySQL migration execution and concurrent multi-connection behavior remain unverified.
+
+
+The end-to-end warehouse workflow CI run for commit `c7dfff338448673376f4d25cdf174543f736c97e` passed frontend build, backend build and all **24 relational SQLite tests** (0 failed, 0 skipped). It executes shipment/customer setup, cargo and container registration, bill of lading, receipt creation, putaway, stock-in movement, outbound order approval, reservation, picking, outbound inspection, release checks, stock deduction, OUT movement and cargo handover. It verifies that 10 received units become 4 on hand after 6 are released, with zero remaining reserved and exactly one IN and one OUT movement.
+
+The subsequent consolidated CI run for commit `b0acba40` passed frontend build, backend build and all **39 tests** (0 failed, 0 skipped). This includes the 24 warehouse tests, identity safety tests, customer registration/inactive-login tests and controller authorization metadata tests. The controller tests verify declared role attributes by reflection; they are not a substitute for HTTP requests against a running API host.
+
+Inbound hardening is also verified by the consolidated CI run: cargo referenced by holds, discrepancies, documents, inventory counts or picking tasks is protected from deletion; reassignment is blocked when picking history exists; and identifying/quantity/weight/volume fields are frozen once operational records (including inspections and holds) exist. A regression test confirms held cargo cannot be deleted, moved to another shipment or have its quantity changed. The consolidated run passed all 39 tests.
+
+The unused public WeatherForecast sample controller and model were removed so the API no longer exposes an unrelated unprotected template endpoint.
+
+These tests run on SQLite and do not replace MySQL integration, real API-host authorization tests or production acceptance. Overall source-code progress remains an implementation-breadth estimate, not a verified completion score. Remaining work includes MySQL integration/concurrency, API-host authorization, full partial-receipt rules, object-storage integration and real AI inference.
+
+
+The API-host authorization test suite is now verified in CI on commit `6e974ce9`: the API builds successfully, the frontend build succeeds, and all **47 tests pass** (0 failed, 0 skipped). Four HTTP-level checks now exercise anonymous denial (401), CUSTOMER denial from operational APIs (403), STAFF access reaching inventory controller validation (400 for intentionally invalid date range), and MANAGER denial from ADMIN-only audit API (403). The API test host uses an isolated `Testing` environment with test-only fallback configuration; normal environments still require explicit database and JWT configuration. MySQL integration and concurrency remain unverified.
+
+
+MySQL 8 integration runs in GitHub Actions against a dedicated disposable service database. The initial migration test passed on commit `7955b54b`. The strengthened integration test passed on commit `437583ff`: it verifies both migrations on a fresh database, exact ordered columns and `NON_UNIQUE = 0` for the `InventoryCounts.CountCode` and `InventoryCountDetails(InventoryCountId, CargoId, LocationId)` indexes, actual rejection of duplicate CountCode and duplicate cargo/location lines by MySQL, and idempotence of a second migration pass. The same CI run passed frontend build, backend build, all **47 SQLite/API tests** and **1 MySQL integration test** (0 failed, 0 skipped). This confirms database-level uniqueness and migration behavior on MySQL 8; concurrent stock-write safety under simultaneous multi-connection load remains unverified.
+
+
+The latest MySQL 8 integration run for commit `ab287875` passed frontend build, backend build, all **47 SQLite/API tests** and **2 MySQL integration tests** (0 failed, 0 skipped). In addition to the migration/unique-index checks above, the new two-connection picking test starts two simultaneous reservations of 6 units against 10 available units. Exactly one reservation succeeds; the persisted balance remains 10 on hand, 6 reserved and 4 available, with exactly one picking task. This is focused concurrency evidence for picking reservations on MySQL 8, not a general load test or proof that every stock-writing path is race-free.
+
+A non-functional test cleanup also replaces a filtered LINQ call to `Assert.Single` with xUnit's predicate overload to remove analyzer warning xUnit2031.
+
+
+**Status clarification (2026-12-12):** Earlier entries in this document describe the state at their respective commits. The latest evidence supersedes earlier notes that MySQL integration or concurrent picking behavior was unverified: commit `ab287875` passed 2 MySQL integration tests, including the focused simultaneous-picking reservation test. The source-code estimate remains 57%; this test increases verification confidence, not implementation breadth.
+
+
+## AI inference implementation update (2026-12-12)
+
+A pluggable local Ollama HTTP integration has been added to the AI module. The API exposes `POST /api/ai/requests/{id}/run`; requests transition from Pending/Failed to Running and then Completed/Failed. Successful model output is persisted as an AIResult, while failures are stored on the request. The frontend now exposes a **Chạy AI** action. Configure `AI:Ollama:BaseUrl` through User Secrets/environment variables and set each request's ModelName to an installed Ollama model. This is implementation work, not yet verified against a live Ollama instance; model quality, structured outputs and the end-to-end AI workflow remain acceptance work.
+
+
+## Document file storage implementation update (2026-12-12)
+
+The Documents module now supports authenticated multipart upload and download. Files are stored outside the web root under a generated per-document directory and random filename; the database stores the relative storage key, original filename, content type, size and uploader. Upload is limited to 20 MB and a defined extension allowlist. Every upload creates the next document version and returns the document to Pending verification. The default local root is `App_Data/documents` under the API runtime directory; `Documents:StorageRoot` can override it. The storage directory is excluded from Git. This implementation is local-disk storage, not object storage; multi-instance deployments require a shared storage backend and backup policy. It has not yet been build- or integration-tested.
+
+
+## Billing pricing update (2026-12-12)
+
+Charge creation now applies the latest active, effective general service rate when the operator leaves unit price blank; otherwise it preserves the explicit manual price. If no general rate applies, the service default price is used. The selected rate's currency is carried into the charge, and invoice UI choices are scoped to pending charges for the selected customer. Customer-tier-specific rates are not auto-selected because the current Customer entity has no tier/classification field. This implementation has not yet been build- or integration-tested.
+
+
+## Invoice detail and reconciliation view (2026-12-12)
+
+Billing now exposes `GET /api/billing/invoices/{invoiceId}` with invoice header, line snapshots joined to service/charge labels, and recorded payment history. The invoice list includes a detail dialog for line items and payment reconciliation. Missing invoice IDs return 404. This code has not yet been build- or integration-tested.
+
+## Inbound container identity protection (2026-12-12)
+
+Container number, type and maximum weight can no longer be changed after an inbound receipt references the container. Seal number, operational status and arrival date remain editable because they can legitimately change during operations. A regression test verifies that attempted identity changes are rejected without altering the stored container and that an operational seal/status update remains allowed. The new test is committed but awaits CI execution.
+
+## Inbound bill-of-lading history protection (2026-12-12)
+
+After an inbound receipt exists for a shipment, the bill of lading's number and shipment association can no longer be changed. Bill-of-lading deletion is also blocked once the shipment has receipts, cargo, service charges, or shipment documents. Regression tests cover attempted identity changes and deletion after receipt creation. These changes are committed and await CI results.

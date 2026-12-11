@@ -1,0 +1,315 @@
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
+using UI.SmartCFS.Application.Features.Inbound.DTOs;
+using UI.SmartCFS.Domain.Entities.Inbound;
+using UI.SmartCFS.Domain.Entities.Inspection;
+using UI.SmartCFS.Domain.Entities.MasterData;
+using UI.SmartCFS.Infrastructure.Features.Inbound;
+using UI.SmartCFS.Infrastructure.Persistence;
+using Xunit;
+
+namespace UI.SmartCFS.Tests;
+
+public sealed class InboundWorkflowTests
+{
+    [Fact]
+    public async Task CannotCreateCargoForShipmentOwnedByInactiveCustomer()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<AppDbContext>().UseSqlite(connection).Options;
+        await using var db = new AppDbContext(options);
+        await db.Database.EnsureCreatedAsync();
+
+        var customer = new Customer
+        {
+            CustomerCode = "CUS-OFF",
+            CompanyName = "Inactive customer",
+            IsActive = false
+        };
+        var shipment = new Shipment
+        {
+            ShipmentCode = "SHIP-OFF",
+            CustomerId = customer.Id,
+            CargoType = "LCL"
+        };
+        db.AddRange(customer, shipment);
+        await db.SaveChangesAsync();
+
+        var service = new InboundService(db);
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.CreateCargoAsync(
+                new CreateCargoRequest("CARGO-OFF", shipment.Id, "Cargo", null, null, 10, "PCS", 10, 1),
+                CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task CannotChangeShipmentCustomerAfterCargoHasBeenRegistered()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<AppDbContext>().UseSqlite(connection).Options;
+        await using var db = new AppDbContext(options);
+        await db.Database.EnsureCreatedAsync();
+
+        var currentCustomer = new Customer { CustomerCode = "CUS-1", CompanyName = "Current customer" };
+        var nextCustomer = new Customer { CustomerCode = "CUS-2", CompanyName = "Next customer" };
+        var shipment = new Shipment
+        {
+            ShipmentCode = "SHIP-OWN",
+            CustomerId = currentCustomer.Id,
+            CargoType = "LCL",
+            Status = "Expected"
+        };
+        var cargo = new Cargo
+        {
+            CargoCode = "CARGO-OWN",
+            ShipmentId = shipment.Id,
+            CargoName = "Registered cargo",
+            Quantity = 5,
+            Unit = "PCS"
+        };
+        db.AddRange(currentCustomer, nextCustomer, shipment, cargo);
+        await db.SaveChangesAsync();
+
+        var service = new InboundService(db);
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.UpdateShipmentAsync(
+                shipment.Id,
+                new UpdateShipmentRequest(
+                    shipment.ShipmentCode, nextCustomer.Id, shipment.Description,
+                    shipment.CargoType, shipment.Status, shipment.ExpectedArrival, shipment.ActualArrival),
+                CancellationToken.None));
+
+        Assert.Equal(currentCustomer.Id,
+            (await db.Shipments.SingleAsync(x => x.Id == shipment.Id)).CustomerId);
+    }
+    [Fact]
+    public async Task PutawayRejectsCapacityOverflowWithoutPartiallyWritingStock()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<AppDbContext>().UseSqlite(connection).Options;
+        await using var db = new AppDbContext(options);
+        await db.Database.EnsureCreatedAsync();
+
+        var customer = new Customer { CustomerCode = "CUS-PUT", CompanyName = "Putaway customer" };
+        var shipment = new Shipment { ShipmentCode = "SHIP-PUT", CustomerId = customer.Id, CargoType = "LCL" };
+        var container = new Container { ContainerNumber = "CONT-PUT", ContainerType = "20GP" };
+        var warehouse = new Warehouse { WarehouseCode = "WH-PUT", WarehouseName = "Putaway warehouse" };
+        var zone = new WarehouseZone { WarehouseId = warehouse.Id, ZoneCode = "Z1", ZoneName = "Zone 1" };
+        var location = new WarehouseLocation { ZoneId = zone.Id, LocationCode = "A-01", MaxWeight = 5, MaxVolume = 10 };
+        var cargo = new Cargo
+        {
+            CargoCode = "CARGO-PUT", ShipmentId = shipment.Id, CargoName = "Putaway cargo",
+            Quantity = 10, Unit = "PCS", GrossWeight = 10, Volume = 1
+        };
+        var receipt = new InboundReceipt
+        {
+            ReceiptCode = "RCV-PUT", ShipmentId = shipment.Id, ContainerId = container.Id,
+            ReceivedAt = DateTime.UtcNow, Status = "Pending"
+        };
+        db.AddRange(customer, shipment, container, warehouse, zone, location, cargo, receipt);
+        await db.SaveChangesAsync();
+
+        var service = new InboundService(db);
+        var tooMuch = new PutawayInboundReceiptRequest(new[]
+        {
+            new InboundPutawayLineRequest(cargo.Id, location.Id, 6, "over capacity")
+        });
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.PutawayReceiptAsync(receipt.Id, tooMuch, null, CancellationToken.None));
+
+        Assert.Equal("Pending", (await db.InboundReceipts.SingleAsync(x => x.Id == receipt.Id)).Status);
+        Assert.Empty(await db.InventoryBalances.ToListAsync());
+        Assert.Empty(await db.InventoryMovements.ToListAsync());
+
+        var valid = new PutawayInboundReceiptRequest(new[]
+        {
+            new InboundPutawayLineRequest(cargo.Id, location.Id, 5, "valid putaway")
+        });
+        var stored = await service.PutawayReceiptAsync(receipt.Id, valid, null, CancellationToken.None);
+
+        Assert.NotNull(stored);
+        Assert.Equal("Stored", stored.Status);
+        Assert.Equal(5m, (await db.InventoryBalances.SingleAsync()).QuantityOnHand);
+        Assert.Equal(1, await db.InventoryMovements.CountAsync(x => x.MovementType == "IN"));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.PutawayReceiptAsync(receipt.Id, valid, null, CancellationToken.None));
+        Assert.Equal(5m, (await db.InventoryBalances.SingleAsync()).QuantityOnHand);
+        Assert.Equal(1, await db.InventoryMovements.CountAsync(x => x.MovementType == "IN"));
+    }
+
+
+    [Fact]
+    public async Task CargoWithHoldCannotBeDeletedMovedOrHaveQuantityChanged()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<AppDbContext>().UseSqlite(connection).Options;
+        await using var db = new AppDbContext(options);
+        await db.Database.EnsureCreatedAsync();
+
+        var customer = new Customer { CustomerCode = "CUS-HOLD", CompanyName = "Hold customer" };
+        var otherCustomer = new Customer { CustomerCode = "CUS-HOLD-2", CompanyName = "Other customer" };
+        var shipment = new Shipment { ShipmentCode = "SHIP-HOLD", CustomerId = customer.Id, CargoType = "LCL" };
+        var otherShipment = new Shipment { ShipmentCode = "SHIP-HOLD-2", CustomerId = otherCustomer.Id, CargoType = "LCL" };
+        var cargo = new Cargo
+        {
+            CargoCode = "CARGO-HOLD", ShipmentId = shipment.Id, CargoName = "Held cargo",
+            Quantity = 10, Unit = "PCS"
+        };
+        var hold = new CargoHold
+        {
+            HoldCode = "HOLD-CARGO-1", CargoId = cargo.Id,
+            HoldReason = "Quality review", Status = "Active"
+        };
+        db.AddRange(customer, otherCustomer, shipment, otherShipment, cargo, hold);
+        await db.SaveChangesAsync();
+
+        var service = new InboundService(db);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.DeleteCargoAsync(cargo.Id, CancellationToken.None));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.UpdateCargoAsync(
+                cargo.Id,
+                new UpdateCargoRequest(cargo.CargoCode, otherShipment.Id, cargo.CargoName, null, null,
+                    cargo.Quantity, cargo.Unit, cargo.GrossWeight, cargo.Volume),
+                CancellationToken.None));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.UpdateCargoAsync(
+                cargo.Id,
+                new UpdateCargoRequest(cargo.CargoCode, shipment.Id, cargo.CargoName, null, null,
+                    cargo.Quantity + 1, cargo.Unit, cargo.GrossWeight, cargo.Volume),
+                CancellationToken.None));
+
+        Assert.True(await db.Cargoes.AnyAsync(x => x.Id == cargo.Id));
+        Assert.True(await db.CargoHolds.AnyAsync(x => x.Id == hold.Id && x.Status == "Active"));
+    }
+
+
+    [Fact]
+    public async Task ContainerIdentityCannotChangeAfterInboundReceiptExists()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<AppDbContext>().UseSqlite(connection).Options;
+        await using var db = new AppDbContext(options);
+        await db.Database.EnsureCreatedAsync();
+
+        var customer = new Customer { CustomerCode = "CUS-CONT-HIST", CompanyName = "Container history customer" };
+        var shipment = new Shipment
+        {
+            ShipmentCode = "SHIP-CONT-HIST",
+            CustomerId = customer.Id,
+            CargoType = "LCL"
+        };
+        var container = new Container
+        {
+            ContainerNumber = "CONT-HIST-001",
+            ContainerType = "20GP",
+            MaxWeight = 28000
+        };
+        var receipt = new InboundReceipt
+        {
+            ReceiptCode = "RCV-CONT-HIST",
+            ShipmentId = shipment.Id,
+            ContainerId = container.Id,
+            ReceivedAt = DateTime.UtcNow
+        };
+        db.AddRange(customer, shipment, container, receipt);
+        await db.SaveChangesAsync();
+
+        var service = new InboundService(db);
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.UpdateContainerAsync(
+                container.Id,
+                new UpdateContainerRequest("CONT-CHANGED", "40HC", 30000, container.SealNumber,
+                    container.Status, container.ArrivalDate),
+                CancellationToken.None));
+
+        var unchanged = await db.Containers.SingleAsync(x => x.Id == container.Id);
+        Assert.Equal("CONT-HIST-001", unchanged.ContainerNumber);
+        Assert.Equal("20GP", unchanged.ContainerType);
+        Assert.Equal(28000m, unchanged.MaxWeight);
+
+        var sealUpdate = await service.UpdateContainerAsync(
+            container.Id,
+            new UpdateContainerRequest(container.ContainerNumber, container.ContainerType,
+                container.MaxWeight, "SEAL-UPDATED", "Arrived", DateTime.UtcNow),
+            CancellationToken.None);
+
+        Assert.NotNull(sealUpdate);
+        Assert.Equal("SEAL-UPDATED", sealUpdate.SealNumber);
+    }
+
+
+    [Fact]
+    public async Task BillOfLadingIdentityCannotChangeAfterReceiptExists()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<AppDbContext>().UseSqlite(connection).Options;
+        await using var db = new AppDbContext(options);
+        await db.Database.EnsureCreatedAsync();
+
+        var customer = new Customer { CustomerCode = "CUS-BL-HIST", CompanyName = "B/L history customer" };
+        var shipment = new Shipment { ShipmentCode = "SHIP-BL-HIST", CustomerId = customer.Id, CargoType = "LCL" };
+        var otherShipment = new Shipment { ShipmentCode = "SHIP-BL-OTHER", CustomerId = customer.Id, CargoType = "LCL" };
+        var container = new Container { ContainerNumber = "CONT-BL-HIST", ContainerType = "20GP" };
+        var bill = new BillOfLading { BLNumber = "BL-HIST-001", ShipmentId = shipment.Id };
+        var receipt = new InboundReceipt
+        {
+            ReceiptCode = "RCV-BL-HIST", ShipmentId = shipment.Id,
+            ContainerId = container.Id, ReceivedAt = DateTime.UtcNow
+        };
+        db.AddRange(customer, shipment, otherShipment, container, bill, receipt);
+        await db.SaveChangesAsync();
+
+        var service = new InboundService(db);
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.UpdateBillOfLadingAsync(
+                bill.Id,
+                new UpdateBillOfLadingRequest("BL-CHANGED", otherShipment.Id, "Shipper", "Consignee",
+                    null, "SGN", "HCM", DateTime.UtcNow),
+                CancellationToken.None));
+
+        var unchanged = await db.BillOfLadings.SingleAsync(x => x.Id == bill.Id);
+        Assert.Equal("BL-HIST-001", unchanged.BLNumber);
+        Assert.Equal(shipment.Id, unchanged.ShipmentId);
+    }
+
+    [Fact]
+    public async Task BillOfLadingCannotBeDeletedAfterReceiptExists()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<AppDbContext>().UseSqlite(connection).Options;
+        await using var db = new AppDbContext(options);
+        await db.Database.EnsureCreatedAsync();
+
+        var customer = new Customer { CustomerCode = "CUS-BL-DEL", CompanyName = "B/L delete customer" };
+        var shipment = new Shipment { ShipmentCode = "SHIP-BL-DEL", CustomerId = customer.Id, CargoType = "LCL" };
+        var container = new Container { ContainerNumber = "CONT-BL-DEL", ContainerType = "20GP" };
+        var bill = new BillOfLading { BLNumber = "BL-DEL-001", ShipmentId = shipment.Id };
+        var receipt = new InboundReceipt
+        {
+            ReceiptCode = "RCV-BL-DEL", ShipmentId = shipment.Id,
+            ContainerId = container.Id, ReceivedAt = DateTime.UtcNow
+        };
+        db.AddRange(customer, shipment, container, bill, receipt);
+        await db.SaveChangesAsync();
+
+        var service = new InboundService(db);
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.DeleteBillOfLadingAsync(bill.Id, CancellationToken.None));
+
+        Assert.True(await db.BillOfLadings.AnyAsync(x => x.Id == bill.Id));
+    }
+
+}

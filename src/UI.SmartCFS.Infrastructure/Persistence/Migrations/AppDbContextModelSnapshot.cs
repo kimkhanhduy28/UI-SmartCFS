@@ -1301,7 +1301,8 @@ namespace UI.SmartCFS.Infrastructure.Persistence.Migrations
 
                     b.Property<string>("CountCode")
                         .IsRequired()
-                        .HasColumnType("longtext");
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)");
 
                     b.Property<DateTime>("CountDate")
                         .HasColumnType("datetime(6)");
@@ -1326,6 +1327,9 @@ namespace UI.SmartCFS.Infrastructure.Persistence.Migrations
                         .HasColumnType("char(36)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("CountCode")
+                        .IsUnique();
 
                     b.HasIndex("LocationId");
 
@@ -1370,6 +1374,9 @@ namespace UI.SmartCFS.Infrastructure.Persistence.Migrations
                     b.HasIndex("InventoryCountId");
 
                     b.HasIndex("LocationId");
+
+                    b.HasIndex("InventoryCountId", "CargoId", "LocationId")
+                        .IsUnique();
 
                     b.ToTable("InventoryCountDetails");
                 });

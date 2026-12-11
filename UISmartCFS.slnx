@@ -4,5 +4,6 @@
     <Project Path="src/UI.SmartCFS.Application/UI.SmartCFS.Application.csproj" />
     <Project Path="src/UI.SmartCFS.Domain/UI.SmartCFS.Domain.csproj" />
     <Project Path="src/UI.SmartCFS.Infrastructure/UI.SmartCFS.Infrastructure.csproj" />
+    <Project Path="tests/UI.SmartCFS.Tests/UI.SmartCFS.Tests.csproj" />
   </Folder>
 </Solution>
