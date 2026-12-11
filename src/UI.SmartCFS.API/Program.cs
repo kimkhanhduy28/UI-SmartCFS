@@ -49,8 +49,11 @@ builder.Services.AddCors(options => options.AddPolicy("Frontend", policy =>
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 
-var connectionString = builder.Configuration.GetConnectionString("DefaultConnection")
-    ?? throw new InvalidOperationException("Thiếu ConnectionStrings:DefaultConnection.");
+var connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
+if (string.IsNullOrWhiteSpace(connectionString) && builder.Environment.IsEnvironment("Testing"))
+    connectionString = "Server=localhost;Database=unused;User=root;Password=unused;";
+if (string.IsNullOrWhiteSpace(connectionString))
+    throw new InvalidOperationException("Thiếu ConnectionStrings:DefaultConnection.");
 
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseMySQL(connectionString));
@@ -67,12 +70,21 @@ builder.Services.AddScoped<IDocumentService, DocumentService>();
 builder.Services.AddScoped<IBillingService, BillingService>();
 builder.Services.AddScoped<IAIService, AIService>();
 
-var jwtKey = builder.Configuration["Jwt:Key"]
-    ?? throw new InvalidOperationException("Thiếu cấu hình Jwt:Key.");
-var jwtIssuer = builder.Configuration["Jwt:Issuer"]
-    ?? throw new InvalidOperationException("Thiếu cấu hình Jwt:Issuer.");
-var jwtAudience = builder.Configuration["Jwt:Audience"]
-    ?? throw new InvalidOperationException("Thiếu cấu hình Jwt:Audience.");
+var jwtKey = builder.Configuration["Jwt:Key"];
+var jwtIssuer = builder.Configuration["Jwt:Issuer"];
+var jwtAudience = builder.Configuration["Jwt:Audience"];
+if (builder.Environment.IsEnvironment("Testing"))
+{
+    jwtKey ??= Convert.ToBase64String(Enumerable.Range(1, 32).Select(x => (byte)x).ToArray());
+    jwtIssuer ??= "UI.SmartCFS.Tests";
+    jwtAudience ??= "UI.SmartCFS.Tests";
+}
+if (string.IsNullOrWhiteSpace(jwtKey))
+    throw new InvalidOperationException("Thiếu cấu hình Jwt:Key.");
+if (string.IsNullOrWhiteSpace(jwtIssuer))
+    throw new InvalidOperationException("Thiếu cấu hình Jwt:Issuer.");
+if (string.IsNullOrWhiteSpace(jwtAudience))
+    throw new InvalidOperationException("Thiếu cấu hình Jwt:Audience.");
 
 byte[] jwtKeyBytes;
 try
