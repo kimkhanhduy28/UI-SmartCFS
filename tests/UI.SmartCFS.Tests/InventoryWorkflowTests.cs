@@ -122,6 +122,52 @@ public sealed class InventoryWorkflowTests
         Assert.Equal(3m, (await db.InventoryBalances.SingleAsync(x => x.Id == balance.Id)).QuantityReserved);
     }
 
+
+    [Fact]
+    public async Task CountApprovalWritesVarianceAndOperatorNotesToAdjustmentLedger()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<AppDbContext>().UseSqlite(connection).Options;
+        await using var db = new AppDbContext(options);
+        await db.Database.EnsureCreatedAsync();
+
+        var (warehouse, zone, location, shipment, cargo) = CreateWarehouseCargo();
+        var count = new InventoryCount
+        {
+            CountCode = "COUNT-AUDIT-001", WarehouseId = warehouse.Id,
+            CountDate = DateTime.UtcNow, Status = "Pending"
+        };
+        var balance = new InventoryBalance
+        {
+            CargoId = cargo.Id, LocationId = location.Id,
+            QuantityOnHand = 8, QuantityReserved = 2, Status = "Available"
+        };
+        db.AddRange(warehouse, zone, location, shipment, cargo, count, balance);
+        db.InventoryCountDetails.Add(new InventoryCountDetail
+        {
+            InventoryCountId = count.Id, CargoId = cargo.Id, LocationId = location.Id,
+            SystemQuantity = 8, ActualQuantity = 5, Notes = "Thiếu 3 kiện khi kiểm đếm"
+        });
+        await db.SaveChangesAsync();
+
+        var service = new InventoryCountService(db);
+        var approved = await service.ApproveCountAsync(count.Id, null, CancellationToken.None);
+
+        Assert.NotNull(approved);
+        Assert.Equal("Approved", approved.Status);
+        var movement = await db.InventoryMovements.SingleAsync();
+        Assert.Equal("ADJUSTMENT", movement.MovementType);
+        Assert.Equal(3m, movement.Quantity);
+        Assert.Equal(location.Id, movement.FromLocationId);
+        Assert.Null(movement.ToLocationId);
+        Assert.Equal("COUNT-AUDIT-001", movement.ReferenceCode);
+        Assert.Contains("Thiếu 3 kiện khi kiểm đếm", movement.Notes);
+        var updated = await db.InventoryBalances.SingleAsync();
+        Assert.Equal(5m, updated.QuantityOnHand);
+        Assert.Equal(2m, updated.QuantityReserved);
+    }
+
     private static (Warehouse Warehouse, WarehouseZone Zone, WarehouseLocation Location, Shipment Shipment, Cargo Cargo)
         CreateWarehouseCargo()
     {
