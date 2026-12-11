@@ -30,3 +30,25 @@ Khởi động lại API sau khi cấu hình. OCR hỗ trợ PDF tối đa 15 tr
 - Không tự động xác nhận trường OCR.
 - Người dùng phải kiểm tra và xác nhận dữ liệu trước khi nhập vào hồ sơ chứng từ.
 - Trường không nhận diện được trả về null; không tự suy đoán.
+
+
+## AI extraction provider (OpenAI-ready)
+
+The service separates text recognition from document understanding:
+
+- PaddleOCR remains the local OCR engine and produces the raw text.
+- Rule-based extraction remains available as a deterministic fallback.
+- When `OPENAI_API_KEY` is present, the service sends OCR text to the configured OpenAI model for structured document classification and field extraction.
+- The OpenAI response is validated against the Pydantic `AIExtraction` schema before it is returned.
+- Missing key means no OpenAI request is made. No key is committed to source control.
+
+Configure only on the deployment host (PowerShell example):
+
+```powershell
+$env:OPENAI_API_KEY = "your-key"
+$env:OPENAI_MODEL = "gpt-4.1-mini"
+```
+
+For persistent deployments, inject these as secret environment variables through the hosting platform. Do not place the key in React, appsettings.json, source code, logs, or GitHub commits.
+
+The model output remains advisory and `reviewRequired` stays true. If the OpenAI call fails, the service returns rule-based fields with a warning so the user can still review the OCR text.
