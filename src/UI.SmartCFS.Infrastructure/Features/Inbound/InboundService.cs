@@ -217,6 +217,39 @@ public sealed class InboundService : IInboundService
             var location = await _db.WarehouseLocations.Include(x => x.Zone)
                 .FirstOrDefaultAsync(x => x.Id == line.LocationId && x.IsActive, ct)
                 ?? throw new InvalidOperationException("Vị trí lưu trữ không tồn tại hoặc đã ngừng hoạt động.");
+            if (await _db.CargoHolds.AnyAsync(x => x.CargoId == line.CargoId && x.Status == "Active", ct))
+                throw new InvalidOperationException($"Hàng hóa {cargo.CargoCode} đang bị giữ, không thể nhập vào vị trí lưu trữ.");
+            var locationHasPendingCount = await (
+                from detail in _db.InventoryCountDetails
+                join count in _db.InventoryCounts on detail.InventoryCountId equals count.Id
+                where detail.LocationId == line.LocationId && count.Status == "Pending"
+                select detail.Id).AnyAsync(ct);
+            if (locationHasPendingCount)
+                throw new InvalidOperationException("Vị trí đích đang được kiểm kê, không thể nhập hàng vào lúc này.");
+
+            var locationCargoIds = request.Lines.Where(x => x.LocationId == line.LocationId)
+                .Select(x => x.CargoId).Distinct().ToArray();
+            var locationCargo = await _db.Cargoes.Where(x => locationCargoIds.Contains(x.Id)).ToListAsync(ct);
+            var locationCargoMap = locationCargo.ToDictionary(x => x.Id);
+            var incomingWeight = request.Lines.Where(x => x.LocationId == line.LocationId)
+                .Sum(x => locationCargoMap[x.CargoId].Quantity > 0
+                    ? (locationCargoMap[x.CargoId].GrossWeight ?? 0m) / locationCargoMap[x.CargoId].Quantity * x.Quantity : 0m);
+            var incomingVolume = request.Lines.Where(x => x.LocationId == line.LocationId)
+                .Sum(x => locationCargoMap[x.CargoId].Quantity > 0
+                    ? (locationCargoMap[x.CargoId].Volume ?? 0m) / locationCargoMap[x.CargoId].Quantity * x.Quantity : 0m);
+            var occupied = await (from balance in _db.InventoryBalances.AsNoTracking()
+                                  join item in _db.Cargoes.AsNoTracking() on balance.CargoId equals item.Id
+                                  where balance.LocationId == line.LocationId
+                                  select new
+                                  {
+                                      Weight = item.Quantity > 0 ? (item.GrossWeight ?? 0m) / item.Quantity * balance.QuantityOnHand : 0m,
+                                      Volume = item.Quantity > 0 ? (item.Volume ?? 0m) / item.Quantity * balance.QuantityOnHand : 0m
+                                  }).ToListAsync(ct);
+            if (location.MaxWeight.HasValue && occupied.Sum(x => x.Weight) + incomingWeight > location.MaxWeight.Value)
+                throw new InvalidOperationException($"Đưa hàng vào vị trí {location.LocationCode} sẽ vượt tải trọng tối đa.");
+            if (location.MaxVolume.HasValue && occupied.Sum(x => x.Volume) + incomingVolume > location.MaxVolume.Value)
+                throw new InvalidOperationException($"Đưa hàng vào vị trí {location.LocationCode} sẽ vượt thể tích tối đa.");
+
             var cargoPutawayTotal = request.Lines.Where(x => x.CargoId == line.CargoId).Sum(x => x.Quantity);
             var alreadyStored = await _db.InventoryMovements
                 .Where(x => x.CargoId == line.CargoId && x.MovementType == "IN")
