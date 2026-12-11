@@ -1,6 +1,6 @@
 # Project Progress — U&I Smart CFS
 
-> Updated: 2026-12-11  
+> Updated: 2026-12-12  
 > Branch: `feature/identity-auth`  
 > Overall source-code progress estimate: **57%** (not an acceptance or production-readiness score).
 
@@ -45,5 +45,7 @@ The estimate is a planning indicator based on visible implementation breadth. A 
 - Integration tests cover the complete business workflow.
 
 ## Current caveat
+
+The latest branch head `01d92f3250e7c51bcb387424565a0715de830d89` completed GitHub Actions CI successfully on 2026-12-11: both `Build React frontend` and `Build .NET backend` jobs passed. The repository currently has no dedicated automated test project discovered in its tracked tree; therefore this is build verification only, not integration, authorization, concurrency, or end-to-end verification.
 
 The progress bar shown on the dashboard is an estimate of implementation breadth only. It must not be interpreted as a verified percentage of working or production-ready functionality. The CI run for commit dd1a0a7 completed successfully for both React frontend and .NET backend build jobs. Billing currency-consistency, inbound receipt transaction/immutability, inspection validation/concurrency, and document relationship/version changes have passed frontend/backend CI through commit 0b56331; document verification bypass prevention has passed CI; outbound customer ownership, order-stage, handover, per-line inspection and release-check safeguards have passed frontend/backend CI; picking cancellation and reservation-release changes passed frontend/backend CI at commit dd1a0a7. The subsequent picked-stock reservation safeguard passed both frontend/backend CI at commit b4622da. The picking cancellation UI passed both frontend/backend CI at commit 6f598d2. Build success does not establish database integration or end-to-end workflow correctness. Internal APIs are role-restricted to ADMIN/MANAGER/STAFF; ADMIN-only endpoints remain isolated. Authentication requests are rate-limited by client IP (10 requests/minute). Invoice issuance and payment balance checks use Serializable transactions to reduce concurrent double-issue/overpayment races; invoice charges and payments must use the invoice currency. End-to-end behavior, database concurrency, object storage and real AI inference still require integration and operational verification. End-to-end behavior and database concurrency still require integration tests.
