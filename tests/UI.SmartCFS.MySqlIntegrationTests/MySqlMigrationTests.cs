@@ -197,7 +197,7 @@ public sealed class MySqlMigrationTests
         start.SetResult(true);
         var results = await Task.WhenAll(first, second);
 
-        Assert.Single(results.Where(x => x));
+        Assert.Single(results, x => x);
         await using var verify = new AppDbContext(options);
         var balance = await verify.InventoryBalances.SingleAsync(x => x.Id == balanceId);
         Assert.Equal(10m, balance.QuantityOnHand);
