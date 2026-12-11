@@ -49,6 +49,12 @@ public sealed class IdentityManagementController : ControllerBase
         return Ok(await _identityService.GetRolesAsync(cancellationToken));
     }
 
+    [HttpGet("permissions")]
+    public async Task<IActionResult> GetPermissions(CancellationToken cancellationToken)
+    {
+        return Ok(await _identityService.GetPermissionsAsync(cancellationToken));
+    }
+
     [HttpPut("roles/{roleId:guid}/permissions")]
     public async Task<IActionResult> SetRolePermissions(
         Guid roleId,
