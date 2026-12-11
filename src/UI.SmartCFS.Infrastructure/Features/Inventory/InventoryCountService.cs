@@ -27,12 +27,16 @@ public sealed class InventoryCountService : IInventoryCountService
         var ids=headers.Select(x=>x.Id).ToArray();
         var lines=await _db.InventoryCountDetails.AsNoTracking()
             .Where(x=>ids.Contains(x.InventoryCountId))
-            .Select(x=>new InventoryCountLineDto(x.Id,x.CargoId,
-                _db.Cargoes.Where(c=>c.Id==x.CargoId).Select(c=>c.CargoCode).FirstOrDefault()??"",
-                x.LocationId,_db.WarehouseLocations.Where(l=>l.Id==x.LocationId).Select(l=>l.LocationCode).FirstOrDefault()??"",
-                x.SystemQuantity,x.ActualQuantity,x.ActualQuantity-x.SystemQuantity,x.Notes))
+            .Select(x=>new
+            {
+                CountId=x.InventoryCountId,
+                Line=new InventoryCountLineDto(x.Id,x.CargoId,
+                    _db.Cargoes.Where(c=>c.Id==x.CargoId).Select(c=>c.CargoCode).FirstOrDefault()??"",
+                    x.LocationId,_db.WarehouseLocations.Where(l=>l.Id==x.LocationId).Select(l=>l.LocationCode).FirstOrDefault()??"",
+                    x.SystemQuantity,x.ActualQuantity,x.ActualQuantity-x.SystemQuantity,x.Notes)
+            })
             .ToListAsync(ct);
-        var grouped=lines.GroupBy(x=>x.Id).ToDictionary(x=>x.Key,x=>x.ToList());
+        var grouped=lines.GroupBy(x=>x.CountId).ToDictionary(x=>x.Key,x=>x.Select(y=>y.Line).ToList());
         return headers.Select(h=>new InventoryCountDto(h.Id,h.CountCode,h.WarehouseId,h.WarehouseName,
             h.LocationId,h.CountDate,h.Status,h.CreatedBy,h.ApprovedBy,h.Notes,
             grouped.TryGetValue(h.Id,out var details)?details:Array.Empty<InventoryCountLineDto>()))
