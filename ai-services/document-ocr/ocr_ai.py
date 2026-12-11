@@ -31,7 +31,54 @@ async def extract_with_openai(ocr_text: str) -> tuple[AIExtraction, str]:
 
     client = AsyncOpenAI(api_key=api_key)
     model = os.getenv("OPENAI_MODEL", "gpt-4.1-mini")
-    schema: dict[str, Any] = AIExtraction.model_json_schema()
+    # OpenAI strict structured outputs require every object property to be
+    # required and every object to disallow additional properties. Optional
+    # extraction values are represented as nullable strings/numbers.
+    schema: dict[str, Any] = {
+        "type": "object",
+        "additionalProperties": False,
+        "required": ["documentType", "documentTypeConfidence", "extractedFields", "confidenceByField"],
+        "properties": {
+            "documentType": {
+                "type": "string",
+                "enum": ["BillOfLading", "PackingList", "CargoManifest", "CommercialInvoice", "Unknown"],
+            },
+            "documentTypeConfidence": {"type": "number", "minimum": 0, "maximum": 1},
+            "extractedFields": {
+                "type": "object",
+                "additionalProperties": False,
+                "required": [
+                    "billOfLadingNumber", "containerNumbers", "shipper", "consignee",
+                    "packageCount", "grossWeight", "netWeight", "volume",
+                ],
+                "properties": {
+                    "billOfLadingNumber": {"type": ["string", "null"]},
+                    "containerNumbers": {"type": "array", "items": {"type": "string"}},
+                    "shipper": {"type": ["string", "null"]},
+                    "consignee": {"type": ["string", "null"]},
+                    "packageCount": {"type": ["string", "null"]},
+                    "grossWeight": {"type": ["string", "null"]},
+                    "netWeight": {"type": ["string", "null"]},
+                    "volume": {"type": ["string", "null"]},
+                },
+            },
+            "confidenceByField": {
+                "type": "object",
+                "additionalProperties": False,
+                "required": [
+                    "billOfLadingNumber", "containerNumbers", "shipper", "consignee",
+                    "packageCount", "grossWeight", "netWeight", "volume",
+                ],
+                "properties": {
+                    field: {"type": ["number", "null"], "minimum": 0, "maximum": 1}
+                    for field in [
+                        "billOfLadingNumber", "containerNumbers", "shipper", "consignee",
+                        "packageCount", "grossWeight", "netWeight", "volume",
+                    ]
+                },
+            },
+        },
+    }
     completion = await client.chat.completions.create(
         model=model,
         temperature=0,
