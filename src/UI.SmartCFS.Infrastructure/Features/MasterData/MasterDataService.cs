@@ -48,10 +48,14 @@ public sealed class MasterDataService : IMasterDataService
     {
         var e = await _db.Customers.FirstOrDefaultAsync(x => x.Id == id, ct);
         if (e is null) return false;
-        if (await _db.OutboundOrders.AnyAsync(x => x.CustomerId == id, ct) ||
+        // A shipment is the root of the inbound workflow. Its cargo, receipts,
+        // inspections and shipment-linked documents must retain the customer
+        // reference for operational traceability, even before billing/outbound exists.
+        if (await _db.Shipments.AnyAsync(x => x.CustomerId == id, ct) ||
+            await _db.OutboundOrders.AnyAsync(x => x.CustomerId == id, ct) ||
             await _db.ServiceCharges.AnyAsync(x => x.CustomerId == id, ct) ||
             await _db.Invoices.AnyAsync(x => x.CustomerId == id, ct))
-            throw new InvalidOperationException("Khách hàng đã phát sinh nghiệp vụ. Hãy ngừng hoạt động thay vì xóa.");
+            throw new InvalidOperationException("Khách hàng đã phát sinh lô hàng hoặc nghiệp vụ liên quan. Hãy ngừng hoạt động thay vì xóa.");
         _db.Customers.Remove(e); await _db.SaveChangesAsync(ct); return true;
     }
 
