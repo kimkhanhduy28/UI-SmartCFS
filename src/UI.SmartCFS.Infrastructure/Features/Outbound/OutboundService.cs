@@ -229,8 +229,8 @@ public sealed class OutboundService : IOutboundService
         task.PickedQuantity = r.PickedQuantity; task.Status = "Completed";
         task.StartedAt ??= DateTime.UtcNow;
         task.CompletedBy = userId; task.CompletedAt = DateTime.UtcNow; task.Notes = Clean(r.Notes) ?? task.Notes;
-        var detail = await _db.OutboundOrderDetails.FirstAsync(x => x.OutboundOrderId == task.OutboundOrderId && x.CargoId == task.CargoId, ct);
-        detail.ReleasedQuantity += r.PickedQuantity;
+        // ReleasedQuantity is finalized only when the order is actually released.
+        // Picking completion records the picked quantity on the task; it is not yet an outbound movement.
         await _db.SaveChangesAsync(ct); await tx.CommitAsync(ct);
         return await PickingDtoAsync(id, ct);
     }
