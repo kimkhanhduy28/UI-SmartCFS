@@ -211,8 +211,12 @@ public sealed class InboundService : IInboundService
         if (string.IsNullOrWhiteSpace(r.Status)) throw new InvalidOperationException("Trạng thái không được để trống.");
         var e = await _db.InboundReceipts.FirstOrDefaultAsync(x => x.Id == id, ct);
         if (e is null) return null;
+        var hasPostedInbound = await _db.InventoryMovements.AnyAsync(
+            x => x.ReferenceCode == e.ReceiptCode && x.MovementType == "IN", ct);
         if (e.Status == "Stored")
             throw new InvalidOperationException("Phiếu nhập đã hoàn tất đưa hàng vào kho, không thể chỉnh sửa.");
+        if (hasPostedInbound && !string.Equals(e.ReceiptCode, r.ReceiptCode.Trim(), StringComparison.Ordinal))
+            throw new InvalidOperationException("Không thể đổi mã phiếu sau khi đã phát sinh nhập kho vì mã này liên kết sổ biến động tồn.");
         if ((e.ShipmentId != r.ShipmentId || e.ContainerId != r.ContainerId) &&
             await _db.CargoInspections.AnyAsync(x => x.InboundReceiptId == id, ct))
             throw new InvalidOperationException("Không thể đổi lô hàng hoặc container sau khi đã kiểm đếm thực tế; hãy tạo phiếu nhập mới để bảo toàn lịch sử kiểm tra.");
@@ -372,6 +376,10 @@ public sealed class InboundService : IInboundService
                     .Where(x => x.ReferenceCode == receipt.ReceiptCode &&
                                 x.CargoId == inspection.CargoId && x.MovementType == "IN")
                     .SumAsync(x => (decimal?)x.Quantity, ct) ?? 0m;
+                // Current request lines are tracked but not persisted until SaveChanges.
+                putAwayQuantity += request.Lines
+                    .Where(x => x.CargoId == inspection.CargoId)
+                    .Sum(x => x.Quantity);
                 if (putAwayQuantity < inspection.ActualQuantity)
                 {
                     allInspectedCargoPutAway = false;
@@ -389,7 +397,8 @@ public sealed class InboundService : IInboundService
     {
         var e = await _db.InboundReceipts.FirstOrDefaultAsync(x => x.Id == id, ct);
         if (e is null) return false;
-        if (e.Status == "Stored")
+        if (e.Status == "Stored" || await _db.InventoryMovements.AnyAsync(
+                x => x.ReferenceCode == e.ReceiptCode && x.MovementType == "IN", ct))
             throw new InvalidOperationException("Phiếu nhập đã phát sinh tồn kho, không thể xóa.");
         if (await _db.CargoInspections.AnyAsync(x => x.InboundReceiptId == id, ct))
             throw new InvalidOperationException("Phiếu nhập đã có dữ liệu kiểm tra, không thể xóa.");

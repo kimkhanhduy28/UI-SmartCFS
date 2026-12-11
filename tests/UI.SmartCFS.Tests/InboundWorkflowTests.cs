@@ -226,6 +226,12 @@ public sealed class InboundWorkflowTests
 
         Assert.NotNull(firstBatch);
         Assert.Equal("Partial", firstBatch.Status);
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.UpdateReceiptAsync(receipt.Id,
+                new UpdateInboundReceiptRequest("RCV-RENAMED", shipment.Id, container.Id,
+                    receipt.ReceivedAt, "Partial", receipt.Notes), CancellationToken.None));
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.DeleteReceiptAsync(receipt.Id, CancellationToken.None));
         Assert.Equal(3m, (await db.InventoryBalances.SingleAsync()).QuantityOnHand);
         Assert.Equal(3m, await db.InventoryMovements.Where(x => x.ReferenceCode == receipt.ReceiptCode).SumAsync(x => x.Quantity));
 
