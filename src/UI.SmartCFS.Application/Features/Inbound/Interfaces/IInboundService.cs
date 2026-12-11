@@ -26,6 +26,7 @@ public interface IInboundService
     Task<bool> DeleteReceiptAsync(Guid id, CancellationToken ct);
     Task<InboundReceiptDto?> PutawayReceiptAsync(Guid id, PutawayInboundReceiptRequest request, Guid? userId, CancellationToken ct);
 
+    Task<CargoTraceabilityDto?> GetCargoTraceabilityAsync(string cargoCode, CancellationToken ct);
     Task<IReadOnlyList<CargoDto>> GetCargoAsync(Guid? shipmentId, CancellationToken ct);
     Task<CargoDto> CreateCargoAsync(CreateCargoRequest request, CancellationToken ct);
     Task<CargoDto?> UpdateCargoAsync(Guid id, UpdateCargoRequest request, CancellationToken ct);
