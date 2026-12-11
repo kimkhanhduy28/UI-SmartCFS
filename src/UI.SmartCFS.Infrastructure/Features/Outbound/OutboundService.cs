@@ -65,6 +65,7 @@ public sealed class OutboundService : IOutboundService
     {
         var allowed = new[] { "Pending", "Approved", "Picking", "Inspected", "ReadyForRelease", "Released", "Cancelled" };
         if (!allowed.Contains(status)) throw new InvalidOperationException("Trạng thái đơn xuất không hợp lệ.");
+        await using var tx = await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
         var e = await _db.OutboundOrders.FirstOrDefaultAsync(x => x.Id == id, ct);
         if (e is null) return null;
         var transitions = new Dictionary<string, string[]> {
@@ -74,6 +75,8 @@ public sealed class OutboundService : IOutboundService
         };
         if (!transitions.TryGetValue(e.Status, out var nextStatuses) || !nextStatuses.Contains(status))
             throw new InvalidOperationException($"Trạng thái hiện tại của đơn xuất không hợp lệ hoặc không cho phép chuyển sang {status}.");
+        if (status == "Cancelled" && await _db.PickingTasks.AnyAsync(x => x.OutboundOrderId == id, ct))
+            throw new InvalidOperationException("Không thể hủy đơn đã phát sinh nhiệm vụ lấy hàng; cần xử lý các nhiệm vụ và lượng hàng giữ chỗ trước.");
         if (status == "Picking" && !await _db.PickingTasks.AnyAsync(x => x.OutboundOrderId == id, ct))
             throw new InvalidOperationException("Cần tạo nhiệm vụ lấy hàng trước khi chuyển sang Picking.");
         if (status == "Inspected")
@@ -105,7 +108,6 @@ public sealed class OutboundService : IOutboundService
         }
         if (status == "Released")
         {
-            await using var tx = await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
             var currentStatus = await _db.OutboundOrders.Where(x => x.Id == id).Select(x => x.Status).SingleAsync(ct);
             if (currentStatus != "ReadyForRelease")
                 throw new InvalidOperationException("Đơn xuất đã được xử lý hoặc không còn ở trạng thái chờ giải phóng.");
@@ -141,6 +143,7 @@ public sealed class OutboundService : IOutboundService
         }
         e.Status = status; e.UpdatedAt = DateTime.UtcNow;
         await _db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
         return await OrderDtoAsync(id, ct);
     }
 
