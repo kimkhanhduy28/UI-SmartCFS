@@ -1,122 +1,30 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import './App.css'
-
-function App() {
-  const [count, setCount] = useState(0)
-
-  return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.tsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
-      </section>
-
-      <div className="ticks"></div>
-
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
-
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
-  )
+import { useCallback, useEffect, useState } from 'react';
+import './App.css';
+const API=import.meta.env.VITE_API_URL||'http://localhost:5000';
+type Cargo={id:string;cargoCode:string;cargoName:string;unit:string};
+type Loc={id:string;locationCode:string};
+type Balance={id:string;cargoCode:string;cargoName:string;unit:string;locationCode:string;quantityOnHand:number;quantityReserved:number;quantityAvailable:number};
+type Move={id:string;movementType:string;quantity:number;referenceCode?:string;movementDate:string;cargoCode:string;cargoName:string;fromLocation?:string;toLocation?:string};
+type Alert={type:string;severity:string;cargoCode:string;cargoName:string;locationCode?:string;available?:number;message:string};
+type Dash={warehouseCount:number;cargoCount:number;totalOnHand:number;totalReserved:number;totalAvailable:number;movementToday:number;activeHolds:number;openCounts:number;lowStock:number;recentMovements:Move[]};
+async function get<T>(url:string,init?:RequestInit):Promise<T>{const r=await fetch(API+url,{...init,headers:{'Content-Type':'application/json',...init?.headers}});if(!r.ok){const e=await r.json().catch(()=>null);throw Error(e?.message||'Không thể xử lý yêu cầu API.');}return r.json();}
+const fmt=(v:number)=>new Intl.NumberFormat('vi-VN',{maximumFractionDigits:3}).format(v||0);
+const dt=(v:string)=>new Date(v).toLocaleString('vi-VN');
+function App(){
+ const [tab,setTab]=useState('dashboard'),[dash,setDash]=useState<Dash|null>(null),[balances,setBalances]=useState<Balance[]>([]),[moves,setMoves]=useState<Move[]>([]),[cargoes,setCargoes]=useState<Cargo[]>([]),[locations,setLocations]=useState<Loc[]>([]),[alerts,setAlerts]=useState<Alert[]>([]),[busy,setBusy]=useState(false),[error,setError]=useState(''),[success,setSuccess]=useState('');
+ const [f,setF]=useState({cargoId:'',locationId:'',fromLocationId:'',toLocationId:'',quantity:'1',referenceCode:'',notes:''});
+ const refresh=useCallback(async()=>{setBusy(true);setError('');try{const [d,b,m,c,l,a]=await Promise.all([get<Dash>('/api/dashboard/warehouse'),get<Balance[]>('/api/warehouse-operations/balances'),get<Move[]>('/api/warehouse-operations/movements?take=100'),get<Cargo[]>('/api/warehouse-catalog/cargoes'),get<Loc[]>('/api/warehouse-catalog/locations'),get<Alert[]>('/api/warehouse-operations/smart-alerts')]);setDash(d);setBalances(b);setMoves(m);setCargoes(c);setLocations(l);setAlerts(a);setF(x=>({...x,cargoId:x.cargoId||c[0]?.id||'',locationId:x.locationId||l[0]?.id||'',fromLocationId:x.fromLocationId||l[0]?.id||'',toLocationId:x.toLocationId||l[1]?.id||''}));}catch(e){setError(e instanceof Error?e.message:'Không thể tải dữ liệu. Kiểm tra API/MySQL.');}finally{setBusy(false);}},[]);
+ useEffect(()=>{void refresh()},[refresh]);
+ const submit=async(kind:'receive'|'transfer'|'issue')=>{setError('');setSuccess('');const body={cargoId:f.cargoId,locationId:kind==='transfer'?undefined:f.locationId,fromLocationId:kind==='transfer'?f.fromLocationId:undefined,toLocationId:kind==='transfer'?f.toLocationId:undefined,quantity:Number(f.quantity),referenceCode:f.referenceCode,notes:f.notes};try{await get('/api/warehouse-operations/'+kind,{method:'POST',body:JSON.stringify(body)});setSuccess('Đã ghi nhận giao dịch kho.');await refresh();}catch(e){setError(e instanceof Error?e.message:'Giao dịch thất bại.');}};
+ const nav=[['dashboard','Tổng quan'],['inventory','Tồn kho'],['receive','Nhập kho'],['transfer','Điều chuyển'],['issue','Xuất kho'],['movements','Lịch sử'],['alerts','Cảnh báo thông minh']];
+ return <div className="layout"><aside><div className="brand"><b>U&I SMART CFS</b><small>WAREHOUSE MANAGEMENT</small></div><label>QUẢN LÝ KHO</label>{nav.map(([id,n])=><button className={tab===id?'selected':''} key={id} onClick={()=>setTab(id)}>{n}</button>)}<div className="sidefoot">● Hệ thống quản lý kho<small>Phiên bản 1.0</small></div></aside><main><header><div><small>U&I LOGISTICS / SMART CFS</small><h1>{nav.find(x=>x[0]===tab)?.[1]}</h1></div><button className="refresh" onClick={()=>void refresh()} disabled={busy}>{busy?'Đang tải…':'↻ Làm mới'}</button></header>{error&&<div className="msg err">{error}</div>}{success&&<div className="msg ok">{success}</div>}
+ {tab==='dashboard'&&<section><div className="hero"><small>WAREHOUSE OVERVIEW</small><h2>Trung tâm điều hành kho</h2><p>Theo dõi tồn kho, luân chuyển hàng hóa và các vấn đề cần xử lý.</p></div><div className="stats">{[['TỔNG SỐ KHO',dash?.warehouseCount],['MÃ HÀNG',dash?.cargoCount],['TỔNG TỒN',dash?.totalOnHand],['TỒN KHẢ DỤNG',dash?.totalAvailable],['GIAO DỊCH HÔM NAY',dash?.movementToday],['HÀNG ĐANG HOLD',dash?.activeHolds]].map(([t,v])=><div className="stat" key={String(t)}><small>{t}</small><b>{fmt(Number(v))}</b></div>)}</div><div className="cols"><div className="panel"><h3>Hoạt động kho gần đây</h3><Moves rows={dash?.recentMovements||[]}/></div><div className="panel"><h3>Trợ lý kho thông minh</h3><div className="insight">⚠ <b>{dash?.lowStock||0} vị trí tồn thấp</b><p>Hàng có tồn khả dụng không quá 5 đơn vị.</p></div><div className="insight">⚑ <b>{dash?.activeHolds||0} lô hàng đang giữ</b><p>Cần kiểm tra trước khi xuất kho.</p></div><div className="insight">▤ <b>{dash?.openCounts||0} phiếu kiểm kê đang mở</b><p>Theo dõi đối soát tồn thực tế.</p></div><button onClick={()=>setTab('alerts')}>Xem cảnh báo →</button></div></div></section>}
+ {tab==='inventory'&&<section><h2>Danh sách tồn kho</h2><p className="sub">Tồn thực tế, số lượng giữ chỗ và lượng có thể sử dụng theo vị trí.</p><div className="panel"><table><thead><tr><th>MÃ HÀNG</th><th>TÊN HÀNG</th><th>VỊ TRÍ</th><th>TỒN</th><th>ĐÃ GIỮ</th><th>KHẢ DỤNG</th><th>TRẠNG THÁI</th></tr></thead><tbody>{balances.map(x=><tr key={x.id}><td>{x.cargoCode}</td><td>{x.cargoName}</td><td>{x.locationCode}</td><td>{fmt(x.quantityOnHand)} {x.unit}</td><td>{fmt(x.quantityReserved)}</td><td><b>{fmt(x.quantityAvailable)}</b></td><td><span className={x.quantityAvailable<=5?'warn':'good'}>{x.quantityAvailable<=5?'Tồn thấp':'Bình thường'}</span></td></tr>)}</tbody></table>{!balances.length&&<Empty/>}</div></section>}
+ {['receive','transfer','issue'].includes(tab)&&<section><h2>{tab==='receive'?'Ghi nhận nhập kho':tab==='transfer'?'Điều chuyển nội bộ':'Ghi nhận xuất kho'}</h2><p className="sub">Giao dịch được kiểm tra tồn khả dụng và lưu vào nhật ký kho.</p><div className="panel form"><div className="fields"><label>Mã hàng<select value={f.cargoId} onChange={e=>setF({...f,cargoId:e.target.value})}>{cargoes.map(c=><option key={c.id} value={c.id}>{c.cargoCode} — {c.cargoName}</option>)}</select></label>{tab==='transfer'?<><label>Vị trí nguồn<select value={f.fromLocationId} onChange={e=>setF({...f,fromLocationId:e.target.value})}>{locations.map(l=><option key={l.id} value={l.id}>{l.locationCode}</option>)}</select></label><label>Vị trí đích<select value={f.toLocationId} onChange={e=>setF({...f,toLocationId:e.target.value})}>{locations.map(l=><option key={l.id} value={l.id}>{l.locationCode}</option>)}</select></label></>:<label>Vị trí kho<select value={f.locationId} onChange={e=>setF({...f,locationId:e.target.value})}>{locations.map(l=><option key={l.id} value={l.id}>{l.locationCode}</option>)}</select></label>}<label>Số lượng<input type="number" min="0.001" step="0.001" value={f.quantity} onChange={e=>setF({...f,quantity:e.target.value})}/></label><label>Mã tham chiếu<input value={f.referenceCode} onChange={e=>setF({...f,referenceCode:e.target.value})} placeholder="VD: RCV-2026-001"/></label><label className="wide">Ghi chú<textarea rows={3} value={f.notes} onChange={e=>setF({...f,notes:e.target.value})}/></label></div><button className="primary" disabled={!f.cargoId||!f.quantity||Number(f.quantity)<=0||(tab==='transfer'&&f.fromLocationId===f.toLocationId)} onClick={()=>void submit(tab as 'receive'|'transfer'|'issue')}>Xác nhận {tab==='receive'?'nhập kho':tab==='transfer'?'điều chuyển':'xuất kho'}</button></div></section>}
+ {tab==='movements'&&<section><h2>Nhật ký luân chuyển</h2><p className="sub">Lịch sử nhập, xuất và điều chuyển hàng hóa.</p><div className="panel"><Moves rows={moves}/></div></section>}
+ {tab==='alerts'&&<section><h2>Cảnh báo thông minh</h2><p className="sub">Phát hiện tồn thấp và các lô hàng đang bị giữ.</p>{alerts.map((a,i)=><div className="panel alert" key={i}><b>{a.cargoCode} · {a.cargoName}</b><span className={a.severity==='HIGH'?'warn':'good'}>{a.severity==='HIGH'?'Ưu tiên cao':'Cần chú ý'}</span><p>{a.message}</p>{a.locationCode&&<small>Vị trí {a.locationCode} · Khả dụng: {fmt(a.available||0)}</small>}</div>)}{!alerts.length&&<div className="panel"><Empty label="Chưa phát hiện cảnh báo."/></div>}</section>}
+ <footer>© 2026 U&I Smart CFS · Hệ thống quản lý kho thông minh</footer></main></div>
 }
-
-export default App
+function Moves({rows}:{rows:Move[]}){return <div className="scroll"><table><thead><tr><th>THỜI GIAN</th><th>LOẠI</th><th>MÃ HÀNG</th><th>SỐ LƯỢNG</th><th>TỪ</th><th>ĐẾN</th><th>THAM CHIẾU</th></tr></thead><tbody>{rows.map((x,i)=><tr key={x.id||i}><td>{dt(x.movementDate)}</td><td>{x.movementType}</td><td>{x.cargoCode}<small className="subline">{x.cargoName}</small></td><td>{fmt(x.quantity)}</td><td>{x.fromLocation||'—'}</td><td>{x.toLocation||'—'}</td><td>{x.referenceCode||'—'}</td></tr>)}</tbody></table>{!rows.length&&<Empty label="Chưa có giao dịch kho."/ >}</div>}
+function Empty({label='Chưa có dữ liệu.'}:{label?:string}){return <div className="empty">{label}</div>}
+export default App;
