@@ -13,7 +13,7 @@ public static class OcrReviewFieldNormalizer
         if (string.Equals(fieldName, "containerNumbers", StringComparison.Ordinal))
         {
             var values = (value ?? string.Empty)
-                .Split([',', ';', '\\r', '\\n'], StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+                .Split([',', ';', '\r', '\n'], StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .Select(item => (JsonNode?)JsonValue.Create(item))
                 .ToArray();
