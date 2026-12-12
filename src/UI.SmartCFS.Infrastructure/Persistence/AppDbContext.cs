@@ -595,6 +595,12 @@ public class AppDbContext : DbContext
             .HasIndex(x => x.HandoverCode)
             .IsUnique();
 
+        // An outbound order can have only one completed handover record.
+        modelBuilder.Entity<CargoHandover>()
+            .HasIndex(x => x.OutboundOrderId)
+            .HasDatabaseName("UX_CargoHandovers_OutboundOrderId")
+            .IsUnique();
+
         modelBuilder.Entity<CargoReleaseCheck>()
             .HasIndex(x => x.CheckCode)
             .IsUnique();
@@ -618,6 +624,20 @@ public class AppDbContext : DbContext
 
         modelBuilder.Entity<Payment>()
             .HasIndex(x => x.PaymentCode)
+            .IsUnique();
+
+        modelBuilder.Entity<Payment>()
+            .Property(x => x.TransactionReference)
+            .HasMaxLength(100);
+
+        modelBuilder.Entity<Payment>()
+            .HasIndex(x => x.TransactionReference)
+            .IsUnique();
+
+        // A service charge can be billed on only one invoice.
+        modelBuilder.Entity<InvoiceDetail>()
+            .HasIndex(x => x.ServiceChargeId)
+            .HasDatabaseName("UX_InvoiceDetails_ServiceChargeId")
             .IsUnique();
 
         // Documents - Unique indexes

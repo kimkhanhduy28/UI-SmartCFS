@@ -53,8 +53,10 @@ public sealed class OllamaInferenceProvider : IOllamaInferenceProvider
 
         if (!response.IsSuccessStatusCode)
         {
-            var detail = await response.Content.ReadAsStringAsync(cancellationToken);
-            throw new HttpRequestException($"Ollama trả về HTTP {(int)response.StatusCode}: {detail[..Math.Min(detail.Length, 500)]}");
+            throw new HttpRequestException(
+                $"Ollama trả về HTTP {(int)response.StatusCode}.",
+                null,
+                response.StatusCode);
         }
 
         await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);

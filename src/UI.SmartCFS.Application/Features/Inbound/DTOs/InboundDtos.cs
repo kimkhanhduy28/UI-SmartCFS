@@ -40,3 +40,35 @@ public sealed record UpdateCargoRequest(string CargoCode, Guid ShipmentId, strin
 
 public sealed record InboundPutawayLineRequest(Guid CargoId, Guid LocationId, decimal Quantity, string? Notes);
 public sealed record PutawayInboundReceiptRequest(IReadOnlyList<InboundPutawayLineRequest> Lines);
+
+public sealed record InboundReceiptReconciliationLineDto(Guid CargoId, string CargoCode, string CargoName,
+    decimal DeclaredQuantity, decimal? InspectedExpectedQuantity, decimal? ActualQuantity,
+    decimal PutawayQuantity, decimal RemainingQuantity, decimal? VarianceQuantity,
+    string ReconciliationStatus, string? DiscrepancyStatus, string? DiscrepancyCode);
+public sealed record InboundReceiptReconciliationDto(Guid ReceiptId, string ReceiptCode, string ReceiptStatus,
+    DateTime GeneratedAt, IReadOnlyList<InboundReceiptReconciliationLineDto> Lines);
+
+
+public sealed record CargoTraceabilityDto(
+    CargoDto Cargo,
+    ShipmentDto Shipment,
+    IReadOnlyList<BillOfLadingDto> BillsOfLading,
+    IReadOnlyList<InboundReceiptDto> Receipts,
+    IReadOnlyList<CargoTraceInspectionDto> Inspections,
+    IReadOnlyList<CargoTraceDiscrepancyDto> Discrepancies,
+    IReadOnlyList<CargoTraceHoldDto> Holds,
+    IReadOnlyList<CargoTraceBalanceDto> InventoryBalances,
+    IReadOnlyList<CargoTraceMovementDto> Movements);
+public sealed record CargoTraceInspectionDto(Guid Id, string InspectionCode, Guid? InboundReceiptId,
+    string InspectionType, decimal ExpectedQuantity, decimal ActualQuantity, string Condition,
+    bool HasDamage, string? DamageDescription, string Status, DateTime? InspectedAt, string? Notes);
+public sealed record CargoTraceDiscrepancyDto(Guid Id, string DiscrepancyCode, Guid CargoInspectionId,
+    string DiscrepancyType, decimal? ExpectedQuantity, decimal? ActualQuantity, string Description,
+    string Severity, string Status, DateTime CreatedAt, DateTime? ResolvedAt, string? ResolutionNotes);
+public sealed record CargoTraceHoldDto(Guid Id, string HoldCode, string HoldReason, string Status,
+    DateTime HeldAt, DateTime? ReleasedAt, string? ReleaseNotes);
+public sealed record CargoTraceBalanceDto(Guid LocationId, string LocationCode, decimal QuantityOnHand,
+    decimal QuantityReserved, decimal QuantityAvailable, string Status, DateTime LastUpdatedAt);
+public sealed record CargoTraceMovementDto(Guid Id, string MovementType, decimal Quantity,
+    Guid? FromLocationId, string? FromLocationCode, Guid? ToLocationId, string? ToLocationCode,
+    string? ReferenceCode, string? Notes, DateTime MovementDate);

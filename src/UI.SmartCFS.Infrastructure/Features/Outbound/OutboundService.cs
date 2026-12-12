@@ -64,15 +64,19 @@ public sealed class OutboundService : IOutboundService
             throw new InvalidOperationException("Không nhập trùng một mặt hàng trong cùng đơn.");
         foreach (var line in r.Lines)
         {
-            var cargoShipmentCustomerId = await (
+            var cargoInfo = await (
                 from cargo in _db.Cargoes
                 join shipment in _db.Shipments on cargo.ShipmentId equals shipment.Id
                 where cargo.Id == line.CargoId
-                select (Guid?)shipment.CustomerId).SingleOrDefaultAsync(ct);
-            if (!cargoShipmentCustomerId.HasValue)
+                select new { shipment.CustomerId, cargo.Quantity, cargo.Unit }).SingleOrDefaultAsync(ct);
+            if (cargoInfo is null)
                 throw new InvalidOperationException($"Không tìm thấy hàng hóa hoặc lô hàng của {line.CargoId}.");
-            if (cargoShipmentCustomerId.Value != r.CustomerId)
+            if (cargoInfo.CustomerId != r.CustomerId)
                 throw new InvalidOperationException($"Hàng hóa {line.CargoId} không thuộc khách hàng của đơn xuất.");
+            if (line.RequestedQuantity > cargoInfo.Quantity)
+                throw new InvalidOperationException($"Số lượng yêu cầu của hàng hóa {line.CargoId} vượt số lượng khai báo.");
+            if (!string.Equals(line.Unit.Trim(), cargoInfo.Unit.Trim(), StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException($"Đơn vị tính của hàng hóa {line.CargoId} phải khớp với đơn vị khai báo ({cargoInfo.Unit}).");
         }
         var order = new OutboundOrder { OrderCode = code, CustomerId = r.CustomerId,
             ReferenceNumber = Clean(r.ReferenceNumber), RequestedDate = r.RequestedDate,
@@ -108,18 +112,42 @@ public sealed class OutboundService : IOutboundService
         {
             var cargoIds = await _db.OutboundOrderDetails.Where(x => x.OutboundOrderId == id)
                 .Select(x => x.CargoId).ToListAsync(ct);
-            var passedCargoIds = await _db.OutboundInspections
-                .Where(x => x.OutboundOrderId == id && x.IsPassed)
-                .Select(x => x.CargoId).Distinct().ToListAsync(ct);
-            if (cargoIds.Count == 0 || cargoIds.Any(cargoId => !passedCargoIds.Contains(cargoId)))
-                throw new InvalidOperationException("Tất cả hàng hóa trong đơn phải có kết quả kiểm tra xuất hàng đạt.");
+            var inspectionHistory = await _db.OutboundInspections
+                .Where(x => x.OutboundOrderId == id)
+                .ToListAsync(ct);
+            var latestInspections = inspectionHistory
+                .GroupBy(x => x.CargoId)
+                .Select(group => group
+                    .OrderByDescending(x => x.InspectedAt ?? x.CreatedAt)
+                    .ThenByDescending(x => x.CreatedAt)
+                    .ThenByDescending(x => x.Id)
+                    .First())
+                .ToDictionary(x => x.CargoId);
+            if (cargoIds.Count == 0 || cargoIds.Any(cargoId =>
+                    !latestInspections.TryGetValue(cargoId, out var latest) ||
+                    latest.Status != "Completed" || !latest.IsPassed))
+                throw new InvalidOperationException("Kết quả kiểm tra xuất hàng mới nhất của tất cả hàng hóa phải hoàn tất và đạt.");
         }
         if (status == "ReadyForRelease")
         {
             var lineCargoIds = await _db.OutboundOrderDetails.Where(x => x.OutboundOrderId == id).Select(x => x.CargoId).ToListAsync(ct);
-            var checks = await _db.CargoReleaseChecks.Where(x => x.OutboundOrderId == id).ToListAsync(ct);
-            if (lineCargoIds.Any(cid => !checks.Any(ch => ch.CargoId == cid && ch.CustomsCleared && ch.DocumentsVerified && ch.PaymentCompleted && ch.CargoNotOnHold)))
-                throw new InvalidOperationException("Chưa đủ điều kiện thông quan, chứng từ, thanh toán hoặc hàng đang bị giữ.");
+            var checkHistory = await _db.CargoReleaseChecks
+                .Where(x => x.OutboundOrderId == id)
+                .ToListAsync(ct);
+            var latestChecks = checkHistory
+                .GroupBy(x => x.CargoId)
+                .Select(group => group
+                    .OrderByDescending(x => x.CheckedAt ?? x.CreatedAt)
+                    .ThenByDescending(x => x.CreatedAt)
+                    .ThenByDescending(x => x.Id)
+                    .First())
+                .ToDictionary(x => x.CargoId);
+            if (lineCargoIds.Any(cid =>
+                    !latestChecks.TryGetValue(cid, out var latest) ||
+                    latest.Status != "Passed" ||
+                    !latest.CustomsCleared || !latest.DocumentsVerified ||
+                    !latest.PaymentCompleted || !latest.CargoNotOnHold))
+                throw new InvalidOperationException("Lần kiểm tra điều kiện giải phóng mới nhất chưa đạt: cần đủ thông quan, chứng từ, thanh toán và xác nhận không bị giữ.");
             if (await _db.PickingTasks.AnyAsync(x => x.OutboundOrderId == id && (x.Status != "Completed" && x.Status != "Cancelled"), ct))
                 throw new InvalidOperationException("Vẫn còn nhiệm vụ lấy hàng chưa hoàn tất.");
             foreach (var line in await _db.OutboundOrderDetails.Where(x => x.OutboundOrderId == id).ToListAsync(ct))
@@ -156,7 +184,10 @@ public sealed class OutboundService : IOutboundService
                         throw new InvalidOperationException("Hàng hóa tại vị trí lấy đang được kiểm kê; chưa thể giải phóng đơn xuất.");
                     var balance = await _db.InventoryBalances.FirstOrDefaultAsync(
                         x => x.CargoId == detail.CargoId && x.LocationId == task.LocationId, ct);
-                    if (balance is null || balance.QuantityOnHand < task.PickedQuantity)
+                    if (balance is null)
+                        throw new InvalidOperationException($"Không tìm thấy tồn kho cho nhiệm vụ {task.TaskCode}.");
+                    EnsureBalanceInvariant(balance);
+                    if (balance.QuantityOnHand < task.PickedQuantity)
                         throw new InvalidOperationException($"Tồn kho tại vị trí lấy hàng không đủ cho nhiệm vụ {task.TaskCode}.");
                     if (balance.QuantityReserved < task.PickedQuantity)
                         throw new InvalidOperationException($"Lượng tồn giữ chỗ không đủ cho nhiệm vụ {task.TaskCode}.");
@@ -213,6 +244,7 @@ public sealed class OutboundService : IOutboundService
             throw new InvalidOperationException("Vị trí hàng hóa đang được kiểm kê, chưa thể tạo nhiệm vụ lấy hàng.");
         var balance = await _db.InventoryBalances.FirstOrDefaultAsync(x => x.CargoId == r.CargoId && x.LocationId == r.LocationId, ct)
             ?? throw new InvalidOperationException("Không có tồn kho tại vị trí được chọn.");
+        EnsureBalanceInvariant(balance);
         if (balance.QuantityAvailable < r.RequestedQuantity) throw new InvalidOperationException("Tồn khả dụng tại vị trí không đủ.");
         if (await _db.CargoHolds.AnyAsync(x => x.CargoId == r.CargoId && x.Status == "Active", ct))
             throw new InvalidOperationException("Hàng hóa đang bị giữ.");
@@ -248,6 +280,7 @@ public sealed class OutboundService : IOutboundService
             throw new InvalidOperationException("Đơn xuất không còn ở trạng thái cho phép hoàn tất lấy hàng.");
         var balance = await _db.InventoryBalances.FirstOrDefaultAsync(x => x.CargoId == task.CargoId && x.LocationId == task.LocationId, ct)
             ?? throw new InvalidOperationException("Không tìm thấy tồn kho đã giữ.");
+        EnsureBalanceInvariant(balance);
         if (balance.QuantityReserved < task.RequestedQuantity || balance.QuantityOnHand < r.PickedQuantity)
             throw new InvalidOperationException("Số lượng tồn kho đã giữ không còn khớp với nhiệm vụ lấy hàng.");
         var unpickedQuantity = task.RequestedQuantity - r.PickedQuantity;
@@ -276,6 +309,7 @@ public sealed class OutboundService : IOutboundService
         var balance = await _db.InventoryBalances.FirstOrDefaultAsync(
             x => x.CargoId == task.CargoId && x.LocationId == task.LocationId, ct)
             ?? throw new InvalidOperationException("Không tìm thấy tồn kho đã giữ.");
+        EnsureBalanceInvariant(balance);
         balance.QuantityReserved -= task.RequestedQuantity;
         if (balance.QuantityReserved < 0)
             throw new InvalidOperationException("Dữ liệu giữ tồn kho không hợp lệ.");
@@ -420,6 +454,13 @@ public sealed class OutboundService : IOutboundService
     private static CargoHandoverDto ToHandoverDto(CargoHandover x) => new(x.Id, x.HandoverCode,
         x.OutboundOrderId, x.RecipientName, x.RecipientPhone, x.VehicleNumber, x.DriverName,
         x.HandoverDate, x.Status, x.HandedOverBy, x.SignatureReference, x.Notes);
+    private static void EnsureBalanceInvariant(InventoryBalance balance)
+    {
+        if (balance.QuantityOnHand < 0 || balance.QuantityReserved < 0 ||
+            balance.QuantityReserved > balance.QuantityOnHand)
+            throw new InvalidOperationException("Dữ liệu tồn kho không hợp lệ: số lượng giữ chỗ phải nằm trong khoảng từ 0 đến tồn thực tế.");
+    }
+
     private static string? Clean(string? x) => string.IsNullOrWhiteSpace(x) ? null : x.Trim();
     private static void Code(string? x) { if (string.IsNullOrWhiteSpace(x) || x.Trim().Length > 50) throw new InvalidOperationException("Mã bắt buộc và tối đa 50 ký tự."); }
 }

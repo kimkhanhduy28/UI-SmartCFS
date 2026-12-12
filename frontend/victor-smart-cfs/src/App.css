@@ -1,0 +1,3 @@
+/* Page-level composition styles. Shared design tokens and Ant Design refinements live in index.css. */
+.welcome .ant-btn { min-height: 40px; padding-inline: 17px; }
+.section-card .ant-card-extra .ant-btn { min-height: 34px; }

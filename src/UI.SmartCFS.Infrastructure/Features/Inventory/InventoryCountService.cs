@@ -109,6 +109,10 @@ public sealed class InventoryCountService : IInventoryCountService
         foreach(var line in lines)
         {
             var balance=await _db.InventoryBalances.FirstOrDefaultAsync(x=>x.CargoId==line.CargoId&&x.LocationId==line.LocationId,ct);
+            if (balance is not null && (balance.QuantityOnHand < 0 || balance.QuantityReserved < 0 ||
+                balance.QuantityReserved > balance.QuantityOnHand))
+                throw new InvalidOperationException("Dữ liệu tồn kho hiện tại không hợp lệ; không thể duyệt kiểm kê.");
+
             var current=balance?.QuantityOnHand??0;
             var diff=line.ActualQuantity-current;
             if(balance is null&&line.ActualQuantity>0)

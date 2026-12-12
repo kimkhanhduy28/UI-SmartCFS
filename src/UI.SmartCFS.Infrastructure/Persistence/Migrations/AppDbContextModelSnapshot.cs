@@ -325,7 +325,9 @@ namespace UI.SmartCFS.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("InvoiceId");
 
-                    b.HasIndex("ServiceChargeId");
+                    b.HasIndex("ServiceChargeId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_InvoiceDetails_ServiceChargeId");
 
                     b.ToTable("InvoiceDetails");
                 });
@@ -373,13 +375,17 @@ namespace UI.SmartCFS.Infrastructure.Persistence.Migrations
 
                     b.Property<string>("TransactionReference")
                         .IsRequired()
-                        .HasColumnType("longtext");
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)");
 
                     b.HasKey("Id");
 
                     b.HasIndex("InvoiceId");
 
                     b.HasIndex("PaymentCode")
+                        .IsUnique();
+
+                    b.HasIndex("TransactionReference")
                         .IsUnique();
 
                     b.ToTable("Payments");
@@ -1639,7 +1645,9 @@ namespace UI.SmartCFS.Infrastructure.Persistence.Migrations
                     b.HasIndex("HandoverCode")
                         .IsUnique();
 
-                    b.HasIndex("OutboundOrderId");
+                    b.HasIndex("OutboundOrderId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_CargoHandovers_OutboundOrderId");
 
                     b.ToTable("CargoHandovers");
                 });

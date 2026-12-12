@@ -177,8 +177,7 @@ public sealed class InboundService : IInboundService
             await _db.ServiceCharges.AnyAsync(x => x.ShipmentId == e.ShipmentId, ct) ||
             await _db.CargoDocuments.AnyAsync(x => x.ShipmentId == e.ShipmentId, ct))
             throw new InvalidOperationException("Không thể xóa vận đơn sau khi lô hàng đã phát sinh nghiệp vụ nhập kho hoặc nghiệp vụ liên quan.");
-        _db.BillOfLadings.Remove(e); await _db.SaveChangesAsync(ct); return true;
-    }
+        _db.BillOfLadings.Remove(e); await _db.SaveChangesAsync(ct); return true;    }
 
     public async Task<IReadOnlyList<InboundReceiptDto>> GetReceiptsAsync(Guid? shipmentId, CancellationToken ct)
     {
@@ -189,6 +188,72 @@ public sealed class InboundService : IInboundService
             _db.Shipments.Where(s => s.Id == x.ShipmentId).Select(s => s.ShipmentCode).FirstOrDefault() ?? "",
             x.ContainerId, _db.Containers.Where(c => c.Id == x.ContainerId).Select(c => c.ContainerNumber).FirstOrDefault() ?? "",
             x.ReceivedAt, x.ReceivedBy, x.Status, x.Notes)).ToListAsync(ct);
+    }
+
+    public async Task<InboundReceiptReconciliationDto?> GetReceiptReconciliationAsync(Guid id, CancellationToken ct)
+    {
+        var receipt = await _db.InboundReceipts.AsNoTracking()
+            .FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (receipt is null) return null;
+
+        var inspections = await _db.CargoInspections.AsNoTracking()
+            .Where(x => x.InboundReceiptId == id).ToListAsync(ct);
+        // A shipment may be split across multiple inbound receipts. Reconcile only
+        // cargo explicitly inspected against this receipt, not every cargo on shipment.
+        var receiptCargoIds = inspections.Select(x => x.CargoId).Distinct().ToArray();
+        var cargoItems = receiptCargoIds.Length == 0
+            ? new List<Cargo>()
+            : await _db.Cargoes.AsNoTracking()
+                .Where(x => receiptCargoIds.Contains(x.Id) && x.ShipmentId == receipt.ShipmentId)
+                .OrderBy(x => x.CargoCode).ToListAsync(ct);
+        var inspectionIds = inspections.Select(x => x.Id).Distinct().ToArray();
+        var discrepancies = inspectionIds.Length == 0
+            ? new List<(Guid InspectionId, string Status, string Code, DateTime CreatedAt)>()
+            : (await _db.CargoDiscrepancies.AsNoTracking()
+                .Where(x => inspectionIds.Contains(x.CargoInspectionId))
+                .OrderByDescending(x => x.CreatedAt)
+                .Select(x => new { x.CargoInspectionId, x.Status, x.DiscrepancyCode, x.CreatedAt })
+                .ToListAsync(ct))
+                .Select(x => (InspectionId: x.CargoInspectionId, Status: x.Status, Code: x.DiscrepancyCode, CreatedAt: x.CreatedAt)).ToList();
+
+        var movements = await _db.InventoryMovements.AsNoTracking()
+            .Where(x => x.ReferenceCode == receipt.ReceiptCode && x.MovementType == "IN")
+            .GroupBy(x => x.CargoId)
+            .Select(g => new { CargoId = g.Key, Quantity = g.Sum(x => x.Quantity) })
+            .ToDictionaryAsync(x => x.CargoId, x => x.Quantity, ct);
+
+        var lines = new List<InboundReceiptReconciliationLineDto>(cargoItems.Count);
+        foreach (var cargo in cargoItems)
+        {
+            var cargoInspections = inspections.Where(x => x.CargoId == cargo.Id).ToList();
+            var latest = cargoInspections
+                .OrderByDescending(x => x.InspectedAt ?? x.CreatedAt)
+                .ThenByDescending(x => x.CreatedAt).FirstOrDefault();
+            var putaway = movements.GetValueOrDefault(cargo.Id);
+            var cargoInspectionIds = cargoInspections.Select(x => x.Id).ToHashSet();
+            var discrepancy = discrepancies
+                .Where(x => cargoInspectionIds.Contains(x.InspectionId))
+                .OrderBy(x => string.Equals(x.Status, "Resolved", StringComparison.OrdinalIgnoreCase) ? 1 : 0)
+                .ThenByDescending(x => x.CreatedAt)
+                .FirstOrDefault();
+
+            var variance = latest is null || latest.Status != "Completed"
+                ? (decimal?)null
+                : latest.ActualQuantity - cargo.Quantity;
+            var status = latest is null ? "NotInspected" :
+                latest.Status != "Completed" ? "PendingInspection" :
+                variance < 0 ? "Shortage" : variance > 0 ? "Excess" : "Matched";
+            var remaining = latest is null || latest.Status != "Completed"
+                ? 0m
+                : Math.Max(0m, latest.ActualQuantity - putaway);
+
+            lines.Add(new InboundReceiptReconciliationLineDto(cargo.Id, cargo.CargoCode, cargo.CargoName,
+                cargo.Quantity, latest?.ExpectedQuantity, latest?.ActualQuantity, putaway, remaining,
+                variance, status, discrepancy.Status, discrepancy.Code));
+        }
+
+        return new InboundReceiptReconciliationDto(receipt.Id, receipt.ReceiptCode, receipt.Status,
+            DateTime.UtcNow, lines);
     }
 
     public async Task<InboundReceiptDto> CreateReceiptAsync(CreateInboundReceiptRequest r, Guid? userId, CancellationToken ct)
@@ -211,8 +276,15 @@ public sealed class InboundService : IInboundService
         if (string.IsNullOrWhiteSpace(r.Status)) throw new InvalidOperationException("Trạng thái không được để trống.");
         var e = await _db.InboundReceipts.FirstOrDefaultAsync(x => x.Id == id, ct);
         if (e is null) return null;
+        var hasPostedInbound = await _db.InventoryMovements.AnyAsync(
+            x => x.ReferenceCode == e.ReceiptCode && x.MovementType == "IN", ct);
         if (e.Status == "Stored")
             throw new InvalidOperationException("Phiếu nhập đã hoàn tất đưa hàng vào kho, không thể chỉnh sửa.");
+        if (hasPostedInbound && !string.Equals(e.ReceiptCode, r.ReceiptCode.Trim(), StringComparison.Ordinal))
+            throw new InvalidOperationException("Không thể đổi mã phiếu sau khi đã phát sinh nhập kho vì mã này liên kết sổ biến động tồn.");
+        if ((e.ShipmentId != r.ShipmentId || e.ContainerId != r.ContainerId) &&
+            await _db.CargoInspections.AnyAsync(x => x.InboundReceiptId == id, ct))
+            throw new InvalidOperationException("Không thể đổi lô hàng hoặc container sau khi đã kiểm đếm thực tế; hãy tạo phiếu nhập mới để bảo toàn lịch sử kiểm tra.");
         if (!string.Equals(r.Status, e.Status, StringComparison.Ordinal))
             throw new InvalidOperationException("Không được tự thay đổi trạng thái phiếu nhập. Chỉ nghiệp vụ đưa hàng vào kho mới được chuyển trạng thái sang Stored.");
         if (!await _db.Shipments.AnyAsync(x => x.Id == r.ShipmentId, ct) ||
@@ -232,7 +304,7 @@ public sealed class InboundService : IInboundService
         var receipt = await _db.InboundReceipts.FirstOrDefaultAsync(x => x.Id == id, ct);
         if (receipt is null) return null;
         if (receipt.Status == "Stored")
-            throw new InvalidOperationException("Phiếu nhập này đã được đưa hàng vào kho.");
+            throw new InvalidOperationException("Phiếu nhập này đã hoàn tất đưa toàn bộ số lượng đã kiểm đếm vào kho.");
         if (request.Lines is null || request.Lines.Count == 0)
             throw new InvalidOperationException("Phiếu đưa hàng vào kho phải có ít nhất một dòng.");
         if (request.Lines.Any(x => x.Quantity <= 0))
@@ -240,6 +312,42 @@ public sealed class InboundService : IInboundService
         if (request.Lines.GroupBy(x => new { x.CargoId, x.LocationId }).Any(g => g.Count() > 1))
             throw new InvalidOperationException("Không được trùng hàng hóa và vị trí trong cùng phiếu.");
         
+        // Physical inspection is mandatory before inventory can be increased.
+        // OCR/declaration quantities are not treated as physically received quantities.
+        foreach (var cargoGroup in request.Lines.GroupBy(x => x.CargoId))
+        {
+            var requestedQuantity = cargoGroup.Sum(x => x.Quantity);
+            // Keep the complete inspection history: a newer pending inspection must
+            // invalidate an older completed count, and re-inspections replace rather
+            // than accumulate physical quantities.
+            var inspections = await _db.CargoInspections
+                .Where(x => x.CargoId == cargoGroup.Key && x.InboundReceiptId == receipt.Id)
+                .ToListAsync(ct);
+            var latestInspection = inspections
+                .OrderByDescending(x => x.InspectedAt ?? x.CreatedAt)
+                .ThenByDescending(x => x.CreatedAt)
+                .FirstOrDefault();
+            if (latestInspection is null || latestInspection.Status != "Completed")
+                throw new InvalidOperationException("Hàng hóa chưa có kết quả kiểm đếm thực tế mới nhất đã hoàn tất cho phiếu nhập này.");
+
+            var inspectedQuantity = latestInspection.ActualQuantity;
+            var alreadyPutAwayForReceipt = await _db.InventoryMovements
+                .Where(x => x.ReferenceCode == receipt.ReceiptCode &&
+                            x.CargoId == cargoGroup.Key && x.MovementType == "IN")
+                .SumAsync(x => (decimal?)x.Quantity, ct) ?? 0m;
+            if (alreadyPutAwayForReceipt + requestedQuantity > inspectedQuantity)
+                throw new InvalidOperationException("Tổng số lượng đã và đang đưa vào kho vượt số lượng kiểm đếm thực tế của phiếu nhập.");
+
+            var inspectionIds = inspections.Select(x => x.Id).ToArray();
+            if (await _db.CargoDiscrepancies.AnyAsync(
+                    x => inspectionIds.Contains(x.CargoInspectionId) && x.Status != "Resolved", ct))
+                throw new InvalidOperationException("Hàng hóa còn sai lệch chưa được xử lý; không thể đưa vào kho.");
+
+            if (await _db.CargoHolds.AnyAsync(
+                    x => x.CargoId == cargoGroup.Key && x.Status == "Active", ct))
+                throw new InvalidOperationException("Hàng hóa đang bị giữ; không thể đưa vào kho.");
+        }
+
         foreach (var line in request.Lines)
         {
             var cargo = await _db.Cargoes.FirstOrDefaultAsync(x => x.Id == line.CargoId && x.ShipmentId == receipt.ShipmentId, ct)
@@ -249,8 +357,7 @@ public sealed class InboundService : IInboundService
                 ?? throw new InvalidOperationException("Vị trí lưu trữ không tồn tại hoặc đã ngừng hoạt động.");
             if (await _db.CargoHolds.AnyAsync(x => x.CargoId == line.CargoId && x.Status == "Active", ct))
                 throw new InvalidOperationException($"Hàng hóa {cargo.CargoCode} đang bị giữ, không thể nhập vào vị trí lưu trữ.");
-            var locationHasPendingCount = await (
-                from detail in _db.InventoryCountDetails
+            var locationHasPendingCount = await (                from detail in _db.InventoryCountDetails
                 join count in _db.InventoryCounts on detail.InventoryCountId equals count.Id
                 where detail.LocationId == line.LocationId && count.Status == "Pending"
                 select detail.Id).AnyAsync(ct);
@@ -296,6 +403,9 @@ public sealed class InboundService : IInboundService
             }
             else
             {
+                if (balance.QuantityOnHand < 0 || balance.QuantityReserved < 0 ||
+                    balance.QuantityReserved > balance.QuantityOnHand)
+                    throw new InvalidOperationException("Dữ liệu tồn kho không hợp lệ: số lượng giữ chỗ phải nằm trong khoảng từ 0 đến tồn thực tế.");
                 balance.QuantityOnHand += line.Quantity;
                 balance.Status = "Available";
                 balance.LastUpdatedAt = DateTime.UtcNow;
@@ -308,7 +418,40 @@ public sealed class InboundService : IInboundService
                 PerformedBy = userId, MovementDate = DateTime.UtcNow
             });
         }
-        receipt.Status = "Stored";
+        // A receipt may be put away in multiple batches. Keep it open until every
+        // latest completed physical inspection quantity linked to this receipt has
+        // been fully posted to inventory. Declared paperwork quantity is not used
+        // to infer the physical quantity actually received.
+        var receiptInspections = await _db.CargoInspections
+            .Where(x => x.InboundReceiptId == receipt.Id)
+            .ToListAsync(ct);
+        var latestReceiptInspections = receiptInspections
+            .GroupBy(x => x.CargoId)
+            .Select(g => g.OrderByDescending(x => x.InspectedAt ?? x.CreatedAt)
+                .ThenByDescending(x => x.CreatedAt).First())
+            .ToList();
+        var allInspectedCargoPutAway = latestReceiptInspections.Count > 0 &&
+            latestReceiptInspections.All(x => x.Status == "Completed");
+        if (allInspectedCargoPutAway)
+        {
+            foreach (var inspection in latestReceiptInspections)
+            {
+                var putAwayQuantity = await _db.InventoryMovements
+                    .Where(x => x.ReferenceCode == receipt.ReceiptCode &&
+                                x.CargoId == inspection.CargoId && x.MovementType == "IN")
+                    .SumAsync(x => (decimal?)x.Quantity, ct) ?? 0m;
+                // Current request lines are tracked but not persisted until SaveChanges.
+                putAwayQuantity += request.Lines
+                    .Where(x => x.CargoId == inspection.CargoId)
+                    .Sum(x => x.Quantity);
+                if (putAwayQuantity < inspection.ActualQuantity)
+                {
+                    allInspectedCargoPutAway = false;
+                    break;
+                }
+            }
+        }
+        receipt.Status = allInspectedCargoPutAway ? "Stored" : "Partial";
         await _db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
         return await ReceiptDtoAsync(id, ct);
@@ -318,11 +461,66 @@ public sealed class InboundService : IInboundService
     {
         var e = await _db.InboundReceipts.FirstOrDefaultAsync(x => x.Id == id, ct);
         if (e is null) return false;
-        if (e.Status == "Stored")
+        if (e.Status == "Stored" || await _db.InventoryMovements.AnyAsync(
+                x => x.ReferenceCode == e.ReceiptCode && x.MovementType == "IN", ct))
             throw new InvalidOperationException("Phiếu nhập đã phát sinh tồn kho, không thể xóa.");
         if (await _db.CargoInspections.AnyAsync(x => x.InboundReceiptId == id, ct))
             throw new InvalidOperationException("Phiếu nhập đã có dữ liệu kiểm tra, không thể xóa.");
         _db.InboundReceipts.Remove(e); await _db.SaveChangesAsync(ct); return true;
+    }
+
+
+    public async Task<CargoTraceabilityDto?> GetCargoTraceabilityAsync(string cargoCode, CancellationToken ct)
+    {
+        var code = cargoCode?.Trim();
+        if (string.IsNullOrWhiteSpace(code)) throw new InvalidOperationException("Mã hàng hóa không được để trống.");
+        var cargoId = await _db.Cargoes.AsNoTracking()
+            .Where(x => x.CargoCode == code).Select(x => (Guid?)x.Id).SingleOrDefaultAsync(ct);
+        if (!cargoId.HasValue) return null;
+
+        var cargo = await CargoDtoAsync(cargoId.Value, ct);
+        var shipment = await ShipmentDtoAsync(cargo.ShipmentId, ct);
+        var bills = await _db.BillOfLadings.AsNoTracking().Where(x => x.ShipmentId == cargo.ShipmentId)
+            .OrderBy(x => x.IssueDate).Select(x => new BillOfLadingDto(x.Id, x.BLNumber, x.ShipmentId,
+                shipment.ShipmentCode, x.Shipper, x.Consignee, x.NotifyParty, x.PortOfLoading,
+                x.PortOfDischarge, x.IssueDate)).ToListAsync(ct);
+
+        var inspections = await _db.CargoInspections.AsNoTracking().Where(x => x.CargoId == cargoId.Value)
+            .OrderBy(x => x.CreatedAt).Select(x => new CargoTraceInspectionDto(x.Id, x.InspectionCode,
+                x.InboundReceiptId, x.InspectionType, x.ExpectedQuantity, x.ActualQuantity, x.Condition,
+                x.HasDamage, x.DamageDescription, x.Status, x.InspectedAt, x.Notes)).ToListAsync(ct);
+        var inspectionIds = inspections.Select(x => x.Id).ToArray();
+        var discrepancies = await _db.CargoDiscrepancies.AsNoTracking().Where(x => x.CargoId == cargoId.Value)
+            .OrderBy(x => x.CreatedAt).Select(x => new CargoTraceDiscrepancyDto(x.Id, x.DiscrepancyCode,
+                x.CargoInspectionId, x.DiscrepancyType, x.ExpectedQuantity, x.ActualQuantity,
+                x.Description, x.Severity, x.Status, x.CreatedAt, x.ResolvedAt, x.ResolutionNotes))
+            .ToListAsync(ct);
+        var holds = await _db.CargoHolds.AsNoTracking().Where(x => x.CargoId == cargoId.Value)
+            .OrderBy(x => x.HeldAt).Select(x => new CargoTraceHoldDto(x.Id, x.HoldCode, x.HoldReason,
+                x.Status, x.HeldAt, x.ReleasedAt, x.ReleaseNotes)).ToListAsync(ct);
+        var balances = await _db.InventoryBalances.AsNoTracking().Where(x => x.CargoId == cargoId.Value)
+            .OrderBy(x => x.LocationId).Select(x => new CargoTraceBalanceDto(x.LocationId,
+                _db.WarehouseLocations.Where(l => l.Id == x.LocationId).Select(l => l.LocationCode).FirstOrDefault() ?? "",
+                x.QuantityOnHand, x.QuantityReserved, x.QuantityOnHand - x.QuantityReserved,
+                x.Status, x.LastUpdatedAt)).ToListAsync(ct);
+        var movements = await _db.InventoryMovements.AsNoTracking().Where(x => x.CargoId == cargoId.Value)
+            .OrderBy(x => x.MovementDate).Select(x => new CargoTraceMovementDto(x.Id, x.MovementType,
+                x.Quantity, x.FromLocationId,
+                x.FromLocationId == null ? null : _db.WarehouseLocations.Where(l => l.Id == x.FromLocationId).Select(l => l.LocationCode).FirstOrDefault(),
+                x.ToLocationId,
+                x.ToLocationId == null ? null : _db.WarehouseLocations.Where(l => l.Id == x.ToLocationId).Select(l => l.LocationCode).FirstOrDefault(),
+                x.ReferenceCode, x.Notes, x.MovementDate)).ToListAsync(ct);
+
+        var receiptIds = inspections.Where(x => x.InboundReceiptId.HasValue)
+            .Select(x => x.InboundReceiptId!.Value).Distinct().ToArray();
+        var receipts = await _db.InboundReceipts.AsNoTracking().Where(x => receiptIds.Contains(x.Id))
+            .OrderBy(x => x.ReceivedAt).Select(x => new InboundReceiptDto(x.Id, x.ReceiptCode,
+                x.ShipmentId, shipment.ShipmentCode, x.ContainerId,
+                _db.Containers.Where(c => c.Id == x.ContainerId).Select(c => c.ContainerNumber).FirstOrDefault() ?? "",
+                x.ReceivedAt, x.ReceivedBy, x.Status, x.Notes)).ToListAsync(ct);
+
+        return new CargoTraceabilityDto(cargo, shipment, bills, receipts, inspections,
+            discrepancies, holds, balances, movements);
     }
 
     public async Task<IReadOnlyList<CargoDto>> GetCargoAsync(Guid? shipmentId, CancellationToken ct)
@@ -338,8 +536,7 @@ public sealed class InboundService : IInboundService
     public async Task<CargoDto> CreateCargoAsync(CreateCargoRequest r, CancellationToken ct)
     {
         ValidateCode(r.CargoCode);
-        ValidateCargo(r.CargoName, r.Quantity, r.Unit, r.GrossWeight, r.Volume);
-        if (!await _db.Shipments.AnyAsync(x => x.Id == r.ShipmentId && _db.Customers.Any(c => c.Id == x.CustomerId && c.IsActive), ct))
+        ValidateCargo(r.CargoName, r.Quantity, r.Unit, r.GrossWeight, r.Volume);        if (!await _db.Shipments.AnyAsync(x => x.Id == r.ShipmentId && _db.Customers.Any(c => c.Id == x.CustomerId && c.IsActive), ct))
             throw new InvalidOperationException("Lô hàng không tồn tại hoặc khách hàng đã ngừng hoạt động.");
         var code = r.CargoCode.Trim();
         if (await _db.Cargoes.AnyAsync(x => x.CargoCode == code, ct))

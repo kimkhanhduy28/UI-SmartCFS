@@ -68,9 +68,17 @@ builder.Services.AddScoped<IInspectionService, InspectionService>();
 builder.Services.AddScoped<IOutboundService, OutboundService>();
 builder.Services.AddScoped<IDocumentService, DocumentService>();
 builder.Services.AddSingleton<IDocumentFileStorage, LocalDocumentFileStorage>();
+builder.Services.AddHttpClient("DocumentOcr", client =>
+{
+    client.Timeout = TimeSpan.FromMinutes(3);
+});
 builder.Services.AddScoped<IBillingService, BillingService>();
 builder.Services.AddScoped<IAIService, AIService>();
 builder.Services.AddHttpClient<IOllamaInferenceProvider, OllamaInferenceProvider>(client =>
+{
+    client.Timeout = TimeSpan.FromMinutes(5);
+});
+builder.Services.AddHttpClient<IOpenAIInferenceProvider, OpenAIInferenceProvider>(client =>
 {
     client.Timeout = TimeSpan.FromMinutes(5);
 });

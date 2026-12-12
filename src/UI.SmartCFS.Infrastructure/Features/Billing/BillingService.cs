@@ -134,7 +134,11 @@ public sealed class BillingService : IBillingService
     {
         Code(r.PaymentCode);
         await using var tx = await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
-        if(r.Amount<=0||string.IsNullOrWhiteSpace(r.PaymentMethod)||string.IsNullOrWhiteSpace(r.TransactionReference))throw new InvalidOperationException("Thông tin thanh toán không hợp lệ.");
+        if(r.Amount<=0 || r.Amount>9999999999999999.99m || decimal.Round(r.Amount,2)!=r.Amount
+            || string.IsNullOrWhiteSpace(r.PaymentMethod)
+            || string.IsNullOrWhiteSpace(r.TransactionReference)
+            || r.TransactionReference.Trim().Length>100)
+            throw new InvalidOperationException("Số tiền phải lớn hơn 0, tối đa 2 chữ số thập phân; phương thức và mã giao dịch phải hợp lệ (mã giao dịch tối đa 100 ký tự).");
         var invoice=await _db.Invoices.FirstOrDefaultAsync(x=>x.Id==invoiceId,ct)??throw new InvalidOperationException("Hóa đơn không tồn tại.");
         if(invoice.Status is "Paid" or "Cancelled")throw new InvalidOperationException("Hóa đơn không nhận thêm thanh toán.");
         if(!string.Equals(Currency(r.Currency),invoice.Currency,StringComparison.OrdinalIgnoreCase))
