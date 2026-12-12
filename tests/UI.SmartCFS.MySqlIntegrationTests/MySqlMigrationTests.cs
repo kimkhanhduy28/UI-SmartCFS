@@ -316,6 +316,130 @@ public sealed class MySqlMigrationTests
             x => x.CargoId == cargoId && x.MovementType == "TRANSFER"));
     }
 
+
+    [Fact]
+    public async Task ConcurrentInboundPutawaysCannotReceiveMoreThanPhysicallyInspectedQuantity()
+    {
+        var connectionString = Environment.GetEnvironmentVariable("SMARTCFS_MYSQL_TEST_CONNECTION");
+        Assert.False(string.IsNullOrWhiteSpace(connectionString));
+
+        var warehouseId = Guid.NewGuid();
+        var customerId = Guid.NewGuid();
+        var shipmentId = Guid.NewGuid();
+        var containerId = Guid.NewGuid();
+        var cargoId = Guid.NewGuid();
+        var zoneId = Guid.NewGuid();
+        var locationId = Guid.NewGuid();
+        var receiptId = Guid.NewGuid();
+        var inspectionId = Guid.NewGuid();
+
+        var options = new DbContextOptionsBuilder<AppDbContext>()
+            .UseMySQL(connectionString!)
+            .Options;
+        await using (var seed = new AppDbContext(options))
+        {
+            await seed.Database.MigrateAsync();
+            seed.AddRange(
+                new UI.SmartCFS.Domain.Entities.MasterData.Warehouse
+                {
+                    Id = warehouseId, WarehouseCode = $"MYSQL-IN-WH-{warehouseId:N}",
+                    WarehouseName = "Concurrent inbound warehouse", TotalArea = 100, IsActive = true
+                },
+                new UI.SmartCFS.Domain.Entities.MasterData.Customer
+                {
+                    Id = customerId, CustomerCode = $"MYSQL-IN-CU-{customerId:N}",
+                    CompanyName = "Concurrent inbound customer", IsActive = true
+                },
+                new UI.SmartCFS.Domain.Entities.Inbound.Shipment
+                {
+                    Id = shipmentId, ShipmentCode = $"MYSQL-IN-SH-{shipmentId:N}",
+                    CustomerId = customerId, CargoType = "LCL", Status = "Expected"
+                },
+                new UI.SmartCFS.Domain.Entities.Inbound.Container
+                {
+                    Id = containerId, ContainerNumber = $"MYSQL-IN-CO-{containerId:N}",
+                    ContainerType = "20GP"
+                },
+                new UI.SmartCFS.Domain.Entities.Inbound.Cargo
+                {
+                    Id = cargoId, CargoCode = $"MYSQL-IN-CA-{cargoId:N}",
+                    ShipmentId = shipmentId, CargoName = "Concurrent inbound cargo",
+                    Quantity = 10, Unit = "PCS", GrossWeight = 10, Volume = 1
+                },
+                new UI.SmartCFS.Domain.Entities.MasterData.WarehouseZone
+                {
+                    Id = zoneId, WarehouseId = warehouseId,
+                    ZoneCode = $"MYSQL-IN-ZN-{zoneId:N}", ZoneName = "Concurrent inbound zone",
+                    IsActive = true
+                },
+                new UI.SmartCFS.Domain.Entities.MasterData.WarehouseLocation
+                {
+                    Id = locationId, ZoneId = zoneId,
+                    LocationCode = $"MYSQL-IN-LO-{locationId:N}",
+                    MaxWeight = 1000, MaxVolume = 1000, IsActive = true
+                },
+                new UI.SmartCFS.Domain.Entities.Inbound.InboundReceipt
+                {
+                    Id = receiptId, ReceiptCode = $"MYSQL-IN-RC-{receiptId:N}",
+                    ShipmentId = shipmentId, ContainerId = containerId,
+                    ReceivedAt = DateTime.UtcNow, Status = "Pending"
+                },
+                new UI.SmartCFS.Domain.Entities.Inspection.CargoInspection
+                {
+                    Id = inspectionId, InspectionCode = $"MYSQL-IN-IP-{inspectionId:N}",
+                    CargoId = cargoId, InboundReceiptId = receiptId,
+                    InspectionType = "Inbound", ExpectedQuantity = 10, ActualQuantity = 10,
+                    Condition = "Good", Status = "Completed", InspectedAt = DateTime.UtcNow
+                });
+            await seed.SaveChangesAsync();
+        }
+
+        var start = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        async Task<Exception?> TryPutawayAsync(string note)
+        {
+            await start.Task;
+            try
+            {
+                await using var db = new AppDbContext(options);
+                var service = new UI.SmartCFS.Infrastructure.Features.Inbound.InboundService(db);
+                await service.PutawayReceiptAsync(
+                    receiptId,
+                    new UI.SmartCFS.Application.Features.Inbound.DTOs.PutawayInboundReceiptRequest(
+                        new[]
+                        {
+                            new UI.SmartCFS.Application.Features.Inbound.DTOs.InboundPutawayLineRequest(
+                                cargoId, locationId, 6, note)
+                        }),
+                    null, CancellationToken.None);
+                return null;
+            }
+            catch (Exception ex)
+            {
+                return ex;
+            }
+        }
+
+        var first = TryPutawayAsync("Concurrent inbound batch one");
+        var second = TryPutawayAsync("Concurrent inbound batch two");
+        start.SetResult(true);
+        var results = await Task.WhenAll(first, second);
+
+        Assert.Single(results, x => x is null);
+        var rejected = Assert.Single(results, x => x is not null);
+        Assert.True(IsExpectedConcurrencyConflict(rejected),
+            $"Unexpected concurrent inbound putaway failure: {rejected}");
+
+        await using var verify = new AppDbContext(options);
+        var balance = await verify.InventoryBalances.SingleAsync(
+            x => x.CargoId == cargoId && x.LocationId == locationId);
+        Assert.Equal(6m, balance.QuantityOnHand);
+        Assert.Equal(0m, balance.QuantityReserved);
+        Assert.Equal(1, await verify.InventoryMovements.CountAsync(
+            x => x.CargoId == cargoId && x.MovementType == "IN" &&
+                 x.ReferenceCode == $"MYSQL-IN-RC-{receiptId:N}"));
+        Assert.Equal("Partial", (await verify.InboundReceipts.SingleAsync(x => x.Id == receiptId)).Status);
+    }
+
     private static bool IsExpectedConcurrencyConflict(Exception exception)
     {
         for (Exception? current = exception; current is not null; current = current.InnerException)
