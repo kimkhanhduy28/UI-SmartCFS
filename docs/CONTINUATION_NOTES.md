@@ -322,3 +322,17 @@ User phản ánh nhiều giờ bị tiêu tốn vì mỗi lần bị ngắt quã
 - PR #3 vẫn Open + Draft, merged=false. GitHub metadata tạm báo mergeable=false ở lần kiểm tra sau commit; chưa xác định nguyên nhân, không thực hiện merge/rebase tự động. Cần kiểm tra lại trạng thái sau CI #583 nếu cần.
 - Hạn chế còn lại: chưa chạy OCR bằng bộ chứng từ CFS/LCL thật đã ẩn danh; PaddleOCR runtime/dependency compatibility trong môi trường deploy chưa được xác nhận; chưa có kiểm thử HTTP integration end-to-end qua host ASP.NET + Python service.
 - Bước tiếp theo: theo dõi run #583 đến kết quả cuối; nếu test mới fail, đọc đúng log và sửa. Nếu pass, chốt controller error mapping và chuyển sang kiểm thử end-to-end với bộ chứng từ mẫu ẩn danh.
+
+
+## Checkpoint tiếp quản – CI #583 PASS toàn bộ (12/12/2026 UTC+7)
+
+- Run #583 / `48903288475`: https://github.com/kimkhanhduy28/UI-SmartCFS/actions/runs/48903288475
+- Source SHA: `56f50f76a9b8a7c4b1954710e40443125db806b3`; PR HEAD lúc kiểm tra: `123b696afbb9c9840e72efc7274c70390228b0c9`.
+- Cả ba jobs completed/success: React frontend, Python OCR, .NET backend.
+- Log chi tiết: Python **26 tests PASS**; React `npm run build` PASS; .NET Build **0 Warning / 0 Error**; .NET unit tests **94 passed, 0 failed, 0 skipped**; MySQL migration integration **3 passed, 0 failed, 0 skipped**. Tổng **123 tests PASS** (không tính React build).
+- Hai test mới 503/unavailable và 504/timeout đã pass; AIRequest được xác nhận persisted ở trạng thái Failed trong cả hai trường hợp.
+- PR #3 vẫn Open + Draft, merged=false, mergeable=true ở lần kiểm tra. Không merge/đổi Draft.
+- Cảnh báo không chặn: CS8604 nullable ở hai assertion MySQL integration; Node.js 20 deprecation, punycode/url deprecation, Vite chunk-size và warning cấu hình MySQL test container.
+- Source và các test liên quan đã có bằng chứng; không chạy lại CI/test cùng phạm vi nếu không có source change.
+- Các giới hạn chưa đóng: chưa có HTTP E2E qua ASP.NET host và Python OCR service; chưa có benchmark trên chứng từ CFS/LCL thật đã ẩn danh + ground-truth; PaddleOCR deployment runtime compatibility chưa xác nhận; page-aware/chunk extraction chưa triển khai; cancellation khi client chủ động hủy request cần thiết kế/test riêng.
+- Việc kế tiếp: thiết lập bộ fixture chứng từ ẩn danh có ground-truth, sau đó kiểm thử E2E OCR → AIRequest/AIResult → review → reconciliation → inbound draft; giữ nguyên nguyên tắc không tự ghi tồn kho từ OCR. Trước khi đổi source, xác định rõ acceptance và chỉ chạy nhóm test bị ảnh hưởng.
