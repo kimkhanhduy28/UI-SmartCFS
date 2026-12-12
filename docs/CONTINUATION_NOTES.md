@@ -366,3 +366,11 @@ User phản ánh nhiều giờ bị tiêu tốn vì mỗi lần bị ngắt quã
 - Service audit: InventoryCountService Create/Approve/Cancel và InboundService Putaway, InventoryService CreateMovement đều mở Serializable transaction. Pending count blocks movement; available stock and reservation invariant are checked. Race behavior needs MySQL integration evidence.
 - Tránh test concurrency count-vs-movement với kỳ vọng cố định một bên fail: tuần tự hóa hợp lệ có thể cho movement commit trước khi count snapshot hoặc count commit trước và block movement. Nếu thêm test, phải xác minh đúng trạng thái cuối và lịch sử theo thứ tự thực thi được điều khiển.
 - Tiếp tục sau checkpoint: nhận kết quả #587/#588; nếu fail, xem job log và sửa đúng lỗi source; nếu pass, đánh dấu MySQL concurrent inbound putaway hoàn tất. Sau đó tập trung UAT end-to-end warehouse và quyền theo vai trò; giữ PR Open + Draft.
+
+
+## Checkpoint – MySQL inbound concurrency PASS; count approval test awaits CI (12/12/2026)
+
+- CI #587 push and #588 pull_request passed for source `179145e0b0573f3e9f64ab2d335d4d18725ff199`: backend build PASS, SQLite/API tests 95/95 PASS, MySQL integration 4/4 PASS, frontend build PASS, Python OCR tests PASS. The MySQL concurrent inbound putaway test verified only one of two simultaneous putaways of 6 against inspected quantity 10 commits; resulting on-hand 6, one IN movement, receipt Partial.
+- The MySQL suite now covers migration/unique constraints, concurrent picking reservations, concurrent transfers and concurrent inbound putaway.
+- Added MySQL concurrent count approval idempotency test in commit `443b5ecf1f4ac32871d5399f4aa24a87f218c34d`; then normalized nullable concurrency assertion values in commit `5a2ee29704d001a34a0cdcbade327af49b70fd23`. Workflow runs for these newer commits returned empty at this check; do not claim the new test passed until CI evidence arrives.
+- Continue with count approval CI. If green, inventory-count approval now has direct MySQL concurrent coverage. Then focus on broader outbound MySQL release/cancel concurrency and complete operational UAT. PR #3 must remain Open + Draft, never merge automatically.
