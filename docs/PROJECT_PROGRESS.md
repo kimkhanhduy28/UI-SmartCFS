@@ -457,3 +457,15 @@ After an inbound receipt exists for a shipment, the bill of lading's number and 
 - MySQL concurrency coverage now includes picking reservation, stock transfer, and inbound putaway, in addition to migrations and unique-index enforcement.
 - Added a further MySQL test `ConcurrentCountApprovalsApplyStockAdjustmentExactlyOnce` in source commit `443b5ecf1f4ac32871d5399f4aa24a87f218c34d`: concurrent approvals of one pending count should apply one adjustment only. Follow-up commit `5a2ee29704d001a34a0cdcbade327af49b70fd23` removes nullable warnings in concurrency assertions. At checkpoint, no CI runs were returned for these newer SHAs; test remains pending verification.
 - PR #3 remains Open + Draft, not merged. Latest observed PR head at this checkpoint should be refreshed after docs commits.
+
+
+## Checkpoint 2026-12-12 — outbound release concurrency
+
+- Source commit: `1e32cdbf3fadaed007055dcca46ee1b2df2306b2`.
+- PR #3 HEAD at checkpoint: `1e32cdbf3fadaed007055dcca46ee1b2df2306b2`; PR remains Open + Draft, not merged.
+- Added MySQL integration test `ConcurrentOutboundReleaseDeductsStockAndWritesOutboundMovementExactlyOnce`.
+- Scenario seeds a fully eligible ReadyForRelease order with completed inspection, passed release check, completed picking task, and reserved stock; two independent DbContexts concurrently request Released.
+- Assertions require one successful transition, one expected concurrency conflict, stock and reservation deducted once, ReleasedQuantity finalized once, and exactly one OUT movement.
+- CI #593 (push run 48906787859) and #594 (PR run 48906793348) were in progress when this checkpoint was written. Do not count this new test as passed until both relevant jobs complete.
+- Existing validated baseline immediately before this test: CI #591/#592 succeeded on source `5a2ee29704d001a34a0cdcbade327af49b70fd23`; 95/95 .NET tests, 4/4 MySQL integration tests, frontend build and OCR helper tests passed at that source.
+- Next: inspect CI #593/#594, fix any compile/fixture issue, then add or validate concurrent handover uniqueness and continue outbound traceability acceptance. Do not merge PR or remove Draft.
