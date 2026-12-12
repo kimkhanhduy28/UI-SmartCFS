@@ -555,6 +555,148 @@ public sealed class MySqlMigrationTests
         Assert.Equal(3m, movement.Quantity);
     }
 
+
+    [Fact]
+    public async Task ConcurrentOutboundReleaseDeductsStockAndWritesOutboundMovementExactlyOnce()
+    {
+        var connectionString = Environment.GetEnvironmentVariable("SMARTCFS_MYSQL_TEST_CONNECTION");
+        Assert.False(string.IsNullOrWhiteSpace(connectionString));
+
+        var warehouseId = Guid.NewGuid();
+        var customerId = Guid.NewGuid();
+        var shipmentId = Guid.NewGuid();
+        var cargoId = Guid.NewGuid();
+        var zoneId = Guid.NewGuid();
+        var locationId = Guid.NewGuid();
+        var orderId = Guid.NewGuid();
+        var detailId = Guid.NewGuid();
+        var balanceId = Guid.NewGuid();
+        var pickingTaskId = Guid.NewGuid();
+        var inspectionId = Guid.NewGuid();
+        var releaseCheckId = Guid.NewGuid();
+        var options = new DbContextOptionsBuilder<AppDbContext>()
+            .UseMySQL(connectionString!)
+            .Options;
+
+        await using (var seed = new AppDbContext(options))
+        {
+            await seed.Database.MigrateAsync();
+            seed.AddRange(
+                new UI.SmartCFS.Domain.Entities.MasterData.Warehouse
+                {
+                    Id = warehouseId, WarehouseCode = $"MYSQL-OUT-WH-{warehouseId:N}",
+                    WarehouseName = "Concurrent outbound warehouse", TotalArea = 100, IsActive = true
+                },
+                new UI.SmartCFS.Domain.Entities.MasterData.Customer
+                {
+                    Id = customerId, CustomerCode = $"MYSQL-OUT-CU-{customerId:N}",
+                    CompanyName = "Concurrent outbound customer", IsActive = true
+                },
+                new UI.SmartCFS.Domain.Entities.Inbound.Shipment
+                {
+                    Id = shipmentId, ShipmentCode = $"MYSQL-OUT-SH-{shipmentId:N}",
+                    CustomerId = customerId, CargoType = "LCL", Status = "Expected"
+                },
+                new UI.SmartCFS.Domain.Entities.Inbound.Cargo
+                {
+                    Id = cargoId, CargoCode = $"MYSQL-OUT-CA-{cargoId:N}",
+                    ShipmentId = shipmentId, CargoName = "Concurrent outbound cargo",
+                    Quantity = 10, Unit = "PCS", GrossWeight = 10, Volume = 1
+                },
+                new UI.SmartCFS.Domain.Entities.MasterData.WarehouseZone
+                {
+                    Id = zoneId, WarehouseId = warehouseId,
+                    ZoneCode = $"MYSQL-OUT-ZN-{zoneId:N}", ZoneName = "Concurrent outbound zone",
+                    IsActive = true
+                },
+                new UI.SmartCFS.Domain.Entities.MasterData.WarehouseLocation
+                {
+                    Id = locationId, ZoneId = zoneId,
+                    LocationCode = $"MYSQL-OUT-LO-{locationId:N}",
+                    MaxWeight = 1000, MaxVolume = 1000, IsActive = true
+                },
+                new UI.SmartCFS.Domain.Entities.Outbound.OutboundOrder
+                {
+                    Id = orderId, OrderCode = $"MYSQL-OUT-ORDER-{orderId:N}",
+                    CustomerId = customerId, RequestedDate = DateTime.UtcNow, Status = "ReadyForRelease"
+                },
+                new UI.SmartCFS.Domain.Entities.Outbound.OutboundOrderDetail
+                {
+                    Id = detailId, OutboundOrderId = orderId, CargoId = cargoId,
+                    RequestedQuantity = 10, ApprovedQuantity = 10, ReleasedQuantity = 0, Unit = "PCS"
+                },
+                new UI.SmartCFS.Domain.Entities.Inventory.InventoryBalance
+                {
+                    Id = balanceId, CargoId = cargoId, LocationId = locationId,
+                    QuantityOnHand = 10, QuantityReserved = 10, Status = "Available"
+                },
+                new UI.SmartCFS.Domain.Entities.Outbound.PickingTask
+                {
+                    Id = pickingTaskId, TaskCode = $"MYSQL-OUT-PICK-{pickingTaskId:N}",
+                    OutboundOrderId = orderId, CargoId = cargoId, LocationId = locationId,
+                    RequestedQuantity = 10, PickedQuantity = 10, Status = "Completed",
+                    CompletedAt = DateTime.UtcNow
+                },
+                new UI.SmartCFS.Domain.Entities.Outbound.OutboundInspection
+                {
+                    Id = inspectionId, InspectionCode = $"MYSQL-OUT-INSP-{inspectionId:N}",
+                    OutboundOrderId = orderId, CargoId = cargoId,
+                    ExpectedQuantity = 10, ActualQuantity = 10, Condition = "Good",
+                    IsPassed = true, Status = "Completed", InspectedAt = DateTime.UtcNow
+                },
+                new UI.SmartCFS.Domain.Entities.Outbound.CargoReleaseCheck
+                {
+                    Id = releaseCheckId, CheckCode = $"MYSQL-OUT-REL-{releaseCheckId:N}",
+                    OutboundOrderId = orderId, CargoId = cargoId,
+                    CustomsCleared = true, DocumentsVerified = true,
+                    PaymentCompleted = true, CargoNotOnHold = true,
+                    Status = "Passed", CheckedAt = DateTime.UtcNow
+                });
+            await seed.SaveChangesAsync();
+        }
+
+        var start = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        async Task<Exception?> TryReleaseAsync()
+        {
+            await start.Task;
+            try
+            {
+                await using var db = new AppDbContext(options);
+                var service = new OutboundService(db);
+                await service.UpdateOrderStatusAsync(orderId, "Released", null, CancellationToken.None);
+                return null;
+            }
+            catch (Exception ex)
+            {
+                return ex;
+            }
+        }
+
+        var first = TryReleaseAsync();
+        var second = TryReleaseAsync();
+        start.SetResult(true);
+        var results = await Task.WhenAll(first, second);
+
+        Assert.Single(results, x => x is null);
+        var rejected = results.Single(x => x is not null)!;
+        Assert.True(IsExpectedConcurrencyConflict(rejected),
+            $"Unexpected concurrent outbound release failure: {rejected}");
+
+        await using var verify = new AppDbContext(options);
+        var balance = await verify.InventoryBalances.SingleAsync(x => x.Id == balanceId);
+        Assert.Equal(0m, balance.QuantityOnHand);
+        Assert.Equal(0m, balance.QuantityReserved);
+        var order = await verify.OutboundOrders.SingleAsync(x => x.Id == orderId);
+        Assert.Equal("Released", order.Status);
+        Assert.NotNull(order.ActualReleaseDate);
+        Assert.Equal(10m, (await verify.OutboundOrderDetails.SingleAsync(x => x.Id == detailId)).ReleasedQuantity);
+        var movement = await verify.InventoryMovements
+            .Where(x => x.CargoId == cargoId && x.MovementType == "OUT" && x.ReferenceCode == order.OrderCode)
+            .ToListAsync();
+        Assert.Equal(1, movement.Count);
+        Assert.Equal(10m, movement.Single().Quantity);
+    }
+
     private static bool IsExpectedConcurrencyConflict(Exception exception)
     {
         for (Exception? current = exception; current is not null; current = current.InnerException)
