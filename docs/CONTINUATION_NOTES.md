@@ -336,3 +336,14 @@ User phản ánh nhiều giờ bị tiêu tốn vì mỗi lần bị ngắt quã
 - Source và các test liên quan đã có bằng chứng; không chạy lại CI/test cùng phạm vi nếu không có source change.
 - Các giới hạn chưa đóng: chưa có HTTP E2E qua ASP.NET host và Python OCR service; chưa có benchmark trên chứng từ CFS/LCL thật đã ẩn danh + ground-truth; PaddleOCR deployment runtime compatibility chưa xác nhận; page-aware/chunk extraction chưa triển khai; cancellation khi client chủ động hủy request cần thiết kế/test riêng.
 - Việc kế tiếp: thiết lập bộ fixture chứng từ ẩn danh có ground-truth, sau đó kiểm thử E2E OCR → AIRequest/AIResult → review → reconciliation → inbound draft; giữ nguyên nguyên tắc không tự ghi tồn kho từ OCR. Trước khi đổi source, xác định rõ acceptance và chỉ chạy nhóm test bị ảnh hưởng.
+
+
+## Checkpoint tiếp quản – CFS partial putaway test (12/12/2026 UTC+7)
+
+- Source commit mới: `e51978fa39c01853e04dfcc6037f6374ce151653` – chỉ thay đổi test `EndToEndWarehouseWorkflowTests.cs`.
+- Đã rà soát `InboundService.PutawayReceiptAsync`: có transaction Serializable; bắt buộc inspection mới nhất Completed; kiểm tra tổng putaway đã có + batch hiện tại không vượt ActualQuantity; chặn discrepancy chưa Resolved/CargoHold Active; kiểm tra cargo thuộc shipment, location active, pending count, capacity; ghi InventoryBalance + InventoryMovement; Partial cho tới khi mọi cargo kiểm đếm đủ số lượng thực tế, rồi Stored.
+- Test E2E cũ chỉ putaway một lần toàn bộ; test mới `InboundReceiptSupportsMultiplePartialPutawaysAcrossLocations` cover receipt khai báo 10 nhưng actual 8, putaway 3 rồi 5 qua hai location; kỳ vọng Partial → Stored và ledger/tồn đúng 8 (3 + 5).
+- Run lookup cho commit `e51978f...` theo push và pull_request đều trả rỗng. Chưa có CI evidence cho test mới; không chạy lặp test cũ, không diễn giải CI #583 trên source trước đó thành pass.
+- PR #3 hiện Open + Draft, merged=false; mergeable=false tại lần kiểm tra. Giữ nguyên trạng thái, không rebase/merge tự động.
+- Đánh giá tiến độ nghiệp vụ CFS: core workflows đã triển khai rộng nhưng chưa thể gọi hoàn thiện; còn thiếu acceptance E2E thật, MySQL concurrency cho putaway/transfer/count, đối chiếu thiếu/thừa và multi-receipt/multi-batch trên dữ liệu thực tế, role/permission UAT và triển khai storage/OCR.
+- Bước tiếp: kiểm tra trigger CI đúng source SHA một lần nữa; nếu không có run, ghi rõ cần push/PR event từ GitHub để workflow kích hoạt (connector hiện không có dispatch workflow). Sau khi CI xác nhận test, tiếp tục test concurrency MySQL và discrepancy reconciliation.
