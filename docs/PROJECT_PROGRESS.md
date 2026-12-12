@@ -392,3 +392,14 @@ After an inbound receipt exists for a shipment, the bill of lading's number and 
 - Fix test đã được CI trigger: run #582 / `48901451705`, pull_request event, PR HEAD lúc kiểm tra `4dc52417c33f7c1540c3002e69345cf8d99c9a03` (source fix `2a9be80bb878e3c1dace011931a955ac823dcfa2` cộng checkpoint docs).
 - Trạng thái job lần kiểm tra: Python OCR job SUCCESS; React đang Build; .NET backend đang Initialize containers, các bước Restore/Build/Test/MySQL pending. Chưa kết luận workflow.
 - Chỉ theo dõi run #582; không chạy lại riêng Python/React và không dùng run #579 để xác nhận fix.
+
+
+## Checkpoint – CI #582 PASS và bổ sung test timeout/unavailable cho OCR (12/12/2026 UTC+7)
+
+- CI #582 / run `48901451705` hoàn tất SUCCESS: React production build PASS; Python OCR **26/26**; .NET Build PASS (0 warning, 0 error); .NET unit tests **92/92**; MySQL migration integration **3/3**. Test fix camelCase history đã được xác nhận. CI #579 fail trước đó không còn là trạng thái mới nhất.
+- Audit `DocumentOcrController.SendToOcrAsync`: lỗi kết nối HTTP được map 503 + AIRequest Failed/ErrorMessage/CompletedAt; timeout (khi request token không bị cancel) được map 504 và cập nhật AIRequest Failed; HTTP lỗi từ OCR service được trả nguyên status/body và đánh dấu request Failed. Python provider tests hiện có case OpenAI timeout fallback an toàn.
+- Đã bổ sung 2 controller tests trong `DocumentOcrWorkflowTests.cs`: HttpRequestException → 503 + persisted Failed request; TaskCanceledException → 504 + persisted Failed request. Source commit `56f50f76a9b8a7c4b1954710e40443125db806b3`.
+- CI #583 / run `48903288475` đã trigger trên commit source này (push event). Lần kiểm tra đầu: .NET đang Initialize containers; Python đang Install Pydantic; React đang Setup Node. Chưa có kết quả test cho 2 case mới. Chỉ theo dõi run #583; không lấy CI #582 làm bằng chứng cho tests mới.
+- PR #3 vẫn Open + Draft, merged=false. GitHub metadata tạm báo mergeable=false ở lần kiểm tra sau commit; chưa xác định nguyên nhân, không thực hiện merge/rebase tự động. Cần kiểm tra lại trạng thái sau CI #583 nếu cần.
+- Hạn chế còn lại: chưa chạy OCR bằng bộ chứng từ CFS/LCL thật đã ẩn danh; PaddleOCR runtime/dependency compatibility trong môi trường deploy chưa được xác nhận; chưa có kiểm thử HTTP integration end-to-end qua host ASP.NET + Python service.
+- Bước tiếp theo: theo dõi run #583 đến kết quả cuối; nếu test mới fail, đọc đúng log và sửa. Nếu pass, chốt controller error mapping và chuyển sang kiểm thử end-to-end với bộ chứng từ mẫu ẩn danh.
