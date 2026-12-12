@@ -1,3 +1,4 @@
+using System.Net;
 using System.Security.Claims;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -164,6 +165,56 @@ public sealed class DocumentOcrWorkflowTests
         Assert.Empty(await db.InventoryBalances.ToListAsync());
     }
 
+    [Fact]
+    public async Task OcrServiceUnavailableMarksRequestFailedAndReturns503()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<AppDbContext>().UseSqlite(connection).Options;
+        await using var db = new AppDbContext(options);
+        await db.Database.EnsureCreatedAsync();
+        var document = new CargoDocument { DocumentCode = "DOC-OCR-503", DocumentName = "Packing list", DocumentType = "PackingList" };
+        var controller = CreateController(db, document, new ThrowingHandler((_, _) => throw new HttpRequestException("connection refused")));
+
+        var response = await controller.RecognizeUpload(CreateUploadFile(), CancellationToken.None);
+
+        Assert.Equal(StatusCodes.Status503ServiceUnavailable, Assert.IsType<ObjectResult>(response).StatusCode);
+        var request = await db.AIRequests.SingleAsync();
+        Assert.Equal("Failed", request.Status);
+        Assert.Equal("OCR service is unavailable.", request.ErrorMessage);
+        Assert.NotNull(request.CompletedAt);
+    }
+
+    [Fact]
+    public async Task OcrServiceTimeoutMarksRequestFailedAndReturns504()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<AppDbContext>().UseSqlite(connection).Options;
+        await using var db = new AppDbContext(options);
+        await db.Database.EnsureCreatedAsync();
+        var document = new CargoDocument { DocumentCode = "DOC-OCR-504", DocumentName = "Packing list", DocumentType = "PackingList" };
+        var controller = CreateController(db, document, new ThrowingHandler((_, _) => throw new TaskCanceledException("OCR timeout")));
+
+        var response = await controller.RecognizeUpload(CreateUploadFile(), CancellationToken.None);
+
+        Assert.Equal(StatusCodes.Status504GatewayTimeout, Assert.IsType<ObjectResult>(response).StatusCode);
+        var request = await db.AIRequests.SingleAsync();
+        Assert.Equal("Failed", request.Status);
+        Assert.Equal("OCR processing timed out.", request.ErrorMessage);
+        Assert.NotNull(request.CompletedAt);
+    }
+
+    private static IFormFile CreateUploadFile()
+    {
+        var stream = new MemoryStream(System.Text.Encoding.UTF8.GetBytes("fake pdf payload"));
+        return new FormFile(stream, 0, stream.Length, "file", "packing-list.pdf")
+        {
+            Headers = new HeaderDictionary(),
+            ContentType = "application/pdf"
+        };
+    }
+
     private static AIRequest CreateRequest(Guid documentId) => new()
     {
         RequestCode = "OCR-TEST-" + Guid.NewGuid().ToString("N"),
@@ -173,7 +224,7 @@ public sealed class DocumentOcrWorkflowTests
         InputData = JsonSerializer.Serialize(new { documentId, fileName = "packing-list.pdf" })
     };
 
-    private static DocumentOcrController CreateController(AppDbContext db, CargoDocument document)
+    private static DocumentOcrController CreateController(AppDbContext db, CargoDocument document, HttpMessageHandler? handler = null)
     {
         var dto = new CargoDocumentDto(
             document.Id, document.DocumentCode, document.DocumentName, document.DocumentType,
@@ -181,7 +232,7 @@ public sealed class DocumentOcrWorkflowTests
             document.FilePath, document.FileType, document.FileSize, document.Status,
             document.ExpiryDate, document.UploadedBy, document.UploadedAt, document.Notes);
         var controller = new DocumentOcrController(
-            new TestHttpClientFactory(),
+            new TestHttpClientFactory(handler),
             new ConfigurationBuilder().Build(),
             new StubDocumentService(dto),
             new StubDocumentFileStorage(),
@@ -197,9 +248,18 @@ public sealed class DocumentOcrWorkflowTests
         return controller;
     }
 
-    private sealed class TestHttpClientFactory : IHttpClientFactory
+    private sealed class TestHttpClientFactory(HttpMessageHandler? handler) : IHttpClientFactory
     {
-        public HttpClient CreateClient(string name) => new();
+        public HttpClient CreateClient(string name) => handler is null
+            ? new HttpClient()
+            : new HttpClient(handler, disposeHandler: false);
+    }
+
+    private sealed class ThrowingHandler(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> send)
+        : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            => send(request, cancellationToken);
     }
 
     private sealed class StubDocumentFileStorage : IDocumentFileStorage
