@@ -511,3 +511,13 @@ User phản ánh nhiều giờ bị tiêu tốn vì mỗi lần bị ngắt quã
 
 - CI wrapper follow-up: chuyển MySQL client sang image `mysql:8.0` có sẵn trong job service và thêm cờ `-i` để Docker chuyển stdin của file SQL vào mysql client. Commit mới nhất của workflow: `f21d648fdcd29b8666584b92ee68f92a1f50861f`.
 - Chưa có workflow run gắn với commit mới nhất tại lần kiểm tra; bước seed vẫn chờ CI thực thi lại. Hai lần CI trước đã chứng minh backend build/test và migration integration PASS, nhưng seed job dừng ở khâu cài mysql-client trên runner trước khi đọc SQL.
+
+
+### Đổi nhận diện thương hiệu và rà soát tích hợp OpenAI
+
+- Đã đổi nhãn thương hiệu hiển thị từ `U&I Smart CFS` sang `Victor Smart CFS` trong màn hình đăng nhập, sidebar, footer; đổi brand mark từ `UI` sang `V`; cập nhật tiêu đề tab trình duyệt, README và tiêu đề tài liệu tiến độ.
+- Commit thương hiệu gần nhất: `d931de36621ce6e8cfade12a514878d1cad9f1a3`. Chưa có CI mới gắn với head này; cần xác nhận React build sau thay đổi branding.
+- Rà soát backend cho thấy AI inference hiện đăng ký `OllamaInferenceProvider` và gọi endpoint `AI:Ollama:BaseUrl`; OCR tài liệu là dịch vụ Python PaddleOCR riêng. Chưa có OpenAI SDK/provider, chưa đọc `OPENAI_API_KEY`, nên chỉ thêm key OpenAI vào môi trường hiện tại sẽ **không tự làm hệ thống gọi OpenAI**.
+- Khi người dùng sẵn sàng, bước tích hợp tiếp theo là bổ sung OpenAI provider phía backend (không đặt key trong React/frontend, không commit key vào Git), cấu hình bằng environment/secret store, chọn provider/model qua cấu hình, xử lý timeout/rate limit/chi phí và kiểm thử API thật. PaddleOCR vẫn có thể tiếp tục làm OCR; OpenAI có thể được dùng cho bước diễn giải/chuẩn hóa/trích xuất có cấu trúc nếu cần.
+- Hướng dẫn chạy sau cùng sẽ bao gồm DB MySQL, migrations, JWT secret, dịch vụ OCR Python, cấu hình AI provider, backend và frontend; cần health-check và chạy smoke test/UAT, không thể khẳng định chỉ dán key rồi chạy là hoàn tất.
+- PR #3 vẫn Open + Draft, merged=false; chưa merge. Giữ tiến độ tổng thể 57% cho tới khi CI, seed, UAT và OCR benchmark được xác nhận.
