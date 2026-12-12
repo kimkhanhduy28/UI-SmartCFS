@@ -86,7 +86,11 @@ npm run dev
 
 Mặc định frontend gọi API tại `http://localhost:5298/api`. Có thể ghi đè bằng biến môi trường `VITE_API_URL`.
 
-## Lưu trữ chứng từ\n\nMặc định tệp được lưu tại `App_Data/documents` dưới thư mục chạy API, không được phục vụ trực tiếp như static files. Có thể đổi vị trí bằng cấu hình `Documents:StorageRoot` trong User Secrets/environment variables. Thư mục này đã được thêm vào `.gitignore`; cần cấu hình backup và quyền ghi thư mục khi triển khai. API upload: `POST /api/documents/{id}/file` (multipart field `file`); tải xuống: `GET /api/documents/{id}/file`. Mỗi lần upload tạo một phiên bản chứng từ và đưa trạng thái xác minh về Pending.\n\n## Tích hợp AI local bằng Ollama
+## Lưu trữ chứng từ\n\nMặc định tệp được lưu tại `App_Data/documents` dưới thư mục chạy API, không được phục vụ trực tiếp như static files. Có thể đổi vị trí bằng cấu hình `Documents:StorageRoot` trong User Secrets/environment variables. Thư mục này đã được thêm vào `.gitignore`; cần cấu hình backup và quyền ghi thư mục khi triển khai. API upload: `POST /api/documents/{id}/file` (multipart field `file`); tải xuống: `GET /api/documents/{id}/file`. Mỗi lần upload tạo một phiên bản chứng từ và đưa trạng thái xác minh về Pending.\n\n## Dữ liệu mẫu DEV/DEMO
+
+Sau khi tạo database riêng có tên chứa `_demo` hoặc `_dev` và áp dụng migrations, có thể nạp bộ dữ liệu mẫu bằng script [database/seed/demo-cfs-sample.sql](database/seed/demo-cfs-sample.sql). Đọc [hướng dẫn seed](database/seed/README.md) trước khi chạy. Script không xóa hoặc ghi đè dữ liệu hiện có; tuyệt đối không chạy trên production.
+
+## Tích hợp AI local bằng Ollama
 
 1. Cài Ollama trên máy chạy mô hình và tải model phù hợp với tài nguyên phần cứng, ví dụ `ollama pull qwen2.5:3b`.
 2. Khởi động Ollama, mặc định API lắng nghe tại `http://localhost:11434`.
