@@ -693,8 +693,8 @@ public sealed class MySqlMigrationTests
         var movement = await verify.InventoryMovements
             .Where(x => x.CargoId == cargoId && x.MovementType == "OUT" && x.ReferenceCode == order.OrderCode)
             .ToListAsync();
-        Assert.Equal(1, movement.Count);
-        Assert.Equal(10m, movement.Single().Quantity);
+        var outboundMovement = Assert.Single(movement);
+        Assert.Equal(10m, outboundMovement.Quantity);
     }
 
     private static bool IsExpectedConcurrencyConflict(Exception exception)
