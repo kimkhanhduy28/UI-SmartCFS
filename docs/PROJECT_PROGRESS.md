@@ -469,3 +469,15 @@ After an inbound receipt exists for a shipment, the bill of lading's number and 
 - CI #593 (push run 48906787859) and #594 (PR run 48906793348) were in progress when this checkpoint was written. Do not count this new test as passed until both relevant jobs complete.
 - Existing validated baseline immediately before this test: CI #591/#592 succeeded on source `5a2ee29704d001a34a0cdcbade327af49b70fd23`; 95/95 .NET tests, 4/4 MySQL integration tests, frontend build and OCR helper tests passed at that source.
 - Next: inspect CI #593/#594, fix any compile/fixture issue, then add or validate concurrent handover uniqueness and continue outbound traceability acceptance. Do not merge PR or remove Draft.
+
+
+## Checkpoint 2026-12-12 — MySQL outbound release concurrency PASS
+
+- Source tested: `1e32cdbf3fadaed007055dcca46ee1b2df2306b2`.
+- CI #593 (push run `48906787859`) and #594 (pull_request run `48906793348`) completed successfully.
+- Evidence from both backend job logs: .NET build succeeded with 0 errors; SQLite/API suite 95/95 passed; MySQL integration suite 6/6 passed. React production build and Python OCR helper validation also passed in both runs.
+- New MySQL test `ConcurrentOutboundReleaseDeductsStockAndWritesOutboundMovementExactlyOnce` passed: concurrent release requests on separate DbContexts result in one accepted transition, one expected concurrency conflict, stock/reservation deducted once, ReleasedQuantity finalized, and exactly one OUT movement.
+- xUnit emitted one analyzer warning (xUnit2013) for collection-count assertion. Replaced it with `Assert.Single(movement)` in follow-up commit `762dc5bf6de41778384c3b0e5588bf2869b4c61a`; follow-up CI has not yet appeared in Actions at checkpoint time.
+- Progress estimate remains **57%**. This is source-coverage planning estimate, not UAT/production readiness; no percentage increase until additional workflows and acceptance evidence are validated.
+- PR #3 remains Open + Draft, not merged. Current branch includes the warning cleanup commit.
+- Next: confirm CI for cleanup commit; continue MySQL concurrent handover uniqueness test and outbound-to-handover traceability; retain real OCR/CFS sample and deployment acceptance as outstanding.
