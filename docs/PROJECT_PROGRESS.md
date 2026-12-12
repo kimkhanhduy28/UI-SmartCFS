@@ -534,3 +534,15 @@ After an inbound receipt exists for a shipment, the bill of lading's number and 
 - CI #607 / run `48908534527` xác nhận React production build PASS và Python OCR job PASS sau khi sửa import dư tại commit `b56d55e...`; .NET backend vẫn in_progress ở lần kiểm tra cuối. Style bổ sung `c598557...` được commit sau đó và chưa có CI riêng được trả về.
 - PR #3 hiện tại: state `open`, draft=`true`, merged=`false`, mergeable=`true`, HEAD `c5985573e2509eb25e01e720b609b8f01eac5992`. Không merge và không bỏ Draft.
 - Bước tiếp theo: kiểm tra backend CI #607 kết thúc; xác nhận build cho commit style mới nhất nếu workflow kích hoạt. Sau đó xem giao diện thực tế từng phân hệ và tinh chỉnh các điểm còn chật/tràn trên mobile.
+
+
+## 2026-12-12 — Hoàn tất CI giao diện và bổ sung responsive safeguards
+
+- CI #607 / run `48908534527` đã hoàn tất SUCCESS trên source sau sửa import: .NET build + tests + MySQL migration integration PASS, React production build PASS, Python OCR helper checks PASS.
+- CI #609 / run `48908649725` (push) và CI #610 / run `48908656352` (pull_request) đều SUCCESS cho commit UI `c5985573e2509eb25e01e720b609b8f01eac5992`.
+- Rà soát nhanh `InventoryPage.tsx`, `OutboundPage.tsx`, `DocumentsPage.tsx`: các bảng có nhiều cột, tab và bộ lọc có nguy cơ chật/tràn trên màn hình nhỏ; biểu mẫu và modal cũng cần giới hạn kích thước theo viewport.
+- Bổ sung CSS responsive dùng chung tại `frontend/ui-smart-cfs/src/index.css`: cuộn ngang tabs/bảng trên mobile, giới hạn chiều rộng controls, ngắt dòng nội dung cell dài, điều chỉnh modal và chiều cao vùng nội dung theo viewport. Không thay đổi API, handler hoặc logic nghiệp vụ.
+- Commit mới nhất: `0e3989d803c575e1231641ac12f828fcb381ff1f`. Chưa thấy workflow run push/pull_request gắn với commit này tại thời điểm kiểm tra; không tuyên bố CSS mới đã được CI xác nhận.
+- PR #3: Open, Draft=true, merged=false, mergeable=true; HEAD `0e3989d803c575e1231641ac12f828fcb381ff1f`. Giữ nguyên Open + Draft, tuyệt đối không merge.
+- Tiến độ dự án giữ **57%**. Việc CI pass và polish UI không thay thế UAT thực tế, OCR benchmark tài liệu CFS/LCL đã ẩn danh, xác nhận triển khai và kiểm tra backup/storage.
+- Tiếp theo: xác nhận CI cho commit `0e3989d...`; tiếp tục rà soát các module UI còn lại (kiểm tra hàng, danh mục kho, báo cáo, phân quyền) và chuẩn bị checklist UAT xuyên suốt nhập → putaway → tồn/kiểm kê → xuất → bàn giao → truy vết.
