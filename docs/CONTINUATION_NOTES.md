@@ -433,3 +433,12 @@ User phản ánh nhiều giờ bị tiêu tốn vì mỗi lần bị ngắt quã
 - CI #606 / run `48908460326` đã trigger cho PR #3; tại checkpoint, React đang cài dependencies, Python đang cài Pydantic và .NET đang khởi tạo MySQL container. Chưa có kết quả build frontend; cần chờ job React và xử lý lỗi compile/CSS nếu có.
 - PR #3 vẫn Open + Draft, merged=false. Giữ nguyên, không merge.
 - Tiếp theo: kiểm tra CI #606, sửa lỗi giao diện/TypeScript nếu có; sau đó rà soát từng phân hệ để thống nhất tiêu đề, toolbar, filter, nút chính/phụ, modal/form và bảng mà không đổi nghiệp vụ.
+
+
+## Bổ sung checkpoint UI — xử lý lỗi TypeScript sau CI #606
+
+- CI #606 / run `48908460326` đã phát hiện lỗi build frontend do bốn import không còn sử dụng trong `App.tsx` (`Space`, `BoxPlotOutlined`, `CreditCardOutlined`, `FileProtectOutlined`). Đây là lỗi compile do thay đổi menu, không phải lỗi nghiệp vụ.
+- Đã loại bỏ các import dư trong commit `b56d55ebf832aa7be8867bebd478ff3070f002d2`.
+- CI #607 / run `48908534527` đã được trigger trên source fix; Python OCR job PASS, React đang Build, .NET đang khởi tạo MySQL container ở lần kiểm tra gần nhất. Chưa tuyên bố build giao diện đã PASS; cần theo dõi React job.
+- Hạng mục giao diện đã thay đổi: điều hướng theo nhóm, thanh tìm nhanh phân hệ, header workspace và menu tài khoản, sidebar thu gọn, hệ thống màu sắc/khoảng cách/nút/bảng/form dùng chung và responsive.
+- PR #3 tiếp tục Open + Draft, chưa merge.
