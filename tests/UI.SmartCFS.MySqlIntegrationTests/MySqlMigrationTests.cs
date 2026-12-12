@@ -200,7 +200,7 @@ public sealed class MySqlMigrationTests
         var results = await Task.WhenAll(first, second);
 
         Assert.Single(results, x => x is null);
-        var rejected = Assert.Single(results, x => x is not null);
+        var rejected = results.Single(x => x is not null)!;
         Assert.True(IsExpectedConcurrencyConflict(rejected),
             $"Unexpected concurrent reservation failure: {rejected}");
         await using var verify = new AppDbContext(options);
@@ -438,6 +438,121 @@ public sealed class MySqlMigrationTests
             x => x.CargoId == cargoId && x.MovementType == "IN" &&
                  x.ReferenceCode == $"MYSQL-IN-RC-{receiptId:N}"));
         Assert.Equal("Partial", (await verify.InboundReceipts.SingleAsync(x => x.Id == receiptId)).Status);
+    }
+
+
+    [Fact]
+    public async Task ConcurrentCountApprovalsApplyStockAdjustmentExactlyOnce()
+    {
+        var connectionString = Environment.GetEnvironmentVariable("SMARTCFS_MYSQL_TEST_CONNECTION");
+        Assert.False(string.IsNullOrWhiteSpace(connectionString));
+
+        var warehouseId = Guid.NewGuid();
+        var customerId = Guid.NewGuid();
+        var shipmentId = Guid.NewGuid();
+        var cargoId = Guid.NewGuid();
+        var zoneId = Guid.NewGuid();
+        var locationId = Guid.NewGuid();
+        var balanceId = Guid.NewGuid();
+        var countId = Guid.NewGuid();
+        var detailId = Guid.NewGuid();
+        var options = new DbContextOptionsBuilder<AppDbContext>()
+            .UseMySQL(connectionString!)
+            .Options;
+
+        await using (var seed = new AppDbContext(options))
+        {
+            await seed.Database.MigrateAsync();
+            seed.AddRange(
+                new UI.SmartCFS.Domain.Entities.MasterData.Warehouse
+                {
+                    Id = warehouseId, WarehouseCode = $"MYSQL-COUNT-WH-{warehouseId:N}",
+                    WarehouseName = "Concurrent count warehouse", TotalArea = 100, IsActive = true
+                },
+                new UI.SmartCFS.Domain.Entities.MasterData.Customer
+                {
+                    Id = customerId, CustomerCode = $"MYSQL-COUNT-CU-{customerId:N}",
+                    CompanyName = "Concurrent count customer", IsActive = true
+                },
+                new UI.SmartCFS.Domain.Entities.Inbound.Shipment
+                {
+                    Id = shipmentId, ShipmentCode = $"MYSQL-COUNT-SH-{shipmentId:N}",
+                    CustomerId = customerId, CargoType = "LCL", Status = "Expected"
+                },
+                new UI.SmartCFS.Domain.Entities.Inbound.Cargo
+                {
+                    Id = cargoId, CargoCode = $"MYSQL-COUNT-CA-{cargoId:N}",
+                    ShipmentId = shipmentId, CargoName = "Concurrent count cargo",
+                    Quantity = 10, Unit = "PCS"
+                },
+                new UI.SmartCFS.Domain.Entities.MasterData.WarehouseZone
+                {
+                    Id = zoneId, WarehouseId = warehouseId,
+                    ZoneCode = $"MYSQL-COUNT-ZN-{zoneId:N}", ZoneName = "Concurrent count zone",
+                    IsActive = true
+                },
+                new UI.SmartCFS.Domain.Entities.MasterData.WarehouseLocation
+                {
+                    Id = locationId, ZoneId = zoneId,
+                    LocationCode = $"MYSQL-COUNT-LO-{locationId:N}", IsActive = true
+                },
+                new UI.SmartCFS.Domain.Entities.Inventory.InventoryBalance
+                {
+                    Id = balanceId, CargoId = cargoId, LocationId = locationId,
+                    QuantityOnHand = 5, QuantityReserved = 0, Status = "Available"
+                },
+                new UI.SmartCFS.Domain.Entities.Inventory.InventoryCount
+                {
+                    Id = countId, CountCode = $"MYSQL-COUNT-{countId:N}",
+                    WarehouseId = warehouseId, LocationId = locationId,
+                    CountDate = DateTime.UtcNow, Status = "Pending"
+                },
+                new UI.SmartCFS.Domain.Entities.Inventory.InventoryCountDetail
+                {
+                    Id = detailId, InventoryCountId = countId, CargoId = cargoId,
+                    LocationId = locationId, SystemQuantity = 5, ActualQuantity = 8,
+                    Notes = "Concurrent approval regression"
+                });
+            await seed.SaveChangesAsync();
+        }
+
+        var start = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        async Task<Exception?> TryApproveAsync()
+        {
+            await start.Task;
+            try
+            {
+                await using var db = new AppDbContext(options);
+                var service = new InventoryCountService(db);
+                await service.ApproveCountAsync(countId, null, CancellationToken.None);
+                return null;
+            }
+            catch (Exception ex)
+            {
+                return ex;
+            }
+        }
+
+        var first = TryApproveAsync();
+        var second = TryApproveAsync();
+        start.SetResult(true);
+        var results = await Task.WhenAll(first, second);
+
+        Assert.Single(results, x => x is null);
+        var rejected = results.Single(x => x is not null)!;
+        Assert.True(IsExpectedConcurrencyConflict(rejected),
+            $"Unexpected concurrent count approval failure: {rejected}");
+
+        await using var verify = new AppDbContext(options);
+        var balance = await verify.InventoryBalances.SingleAsync(x => x.Id == balanceId);
+        Assert.Equal(8m, balance.QuantityOnHand);
+        Assert.Equal(0m, balance.QuantityReserved);
+        Assert.Equal("Approved", (await verify.InventoryCounts.SingleAsync(x => x.Id == countId)).Status);
+        var adjustment = await verify.InventoryMovements
+            .Where(x => x.ReferenceCode == $"MYSQL-COUNT-{countId:N}" && x.MovementType == "ADJUSTMENT")
+            .ToListAsync();
+        var movement = Assert.Single(adjustment);
+        Assert.Equal(3m, movement.Quantity);
     }
 
     private static bool IsExpectedConcurrencyConflict(Exception exception)
