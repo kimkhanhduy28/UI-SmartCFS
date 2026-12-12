@@ -488,3 +488,12 @@ User phản ánh nhiều giờ bị tiêu tốn vì mỗi lần bị ngắt quã
 - Chưa kết nối/không có thông tin truy cập database demo của người dùng nên không có thao tác ghi dữ liệu trực tiếp vào DB thật. Script đã sẵn sàng trong repo để chạy sau khi có database DEV/DEMO.
 - PR #3 tiếp tục Open + Draft, không merge. Tiến độ giữ **57%** cho đến khi seed CI, UAT và OCR benchmark thực tế được xác nhận.
 - Tiếp theo: kiểm tra CI seed script; nếu pass, chuẩn bị dữ liệu outbound thông qua API/UI hoặc bộ request mẫu thay vì INSERT trạng thái hoàn tất trực tiếp bằng SQL; sau đó có thể nạp vào database demo khi có kết nối/đích DB xác nhận.
+
+
+### Bổ sung dữ liệu demo cho màn hình Xuất kho
+
+- Mở rộng seed thêm `DEMO-OUT-001` và một dòng `OutboundOrderDetails`: yêu cầu xuất 20 CTN từ `DEMO-CGO-001`, trạng thái `Pending`, `ApprovedQuantity=0`, `ReleasedQuantity=0`. Đây chỉ là yêu cầu chờ duyệt; không reserve hoặc trừ tồn kho.
+- Cập nhật hướng dẫn seed và README gốc để tìm thấy quy trình nạp dữ liệu.
+- CI #617 push run `48910411499` và #618 pull_request run `48910419315` đã chạy cho thay đổi seed ban đầu: React PASS, Python PASS; .NET đang chạy test ở lần kiểm tra cuối. Job MySQL seed idempotency chưa đến bước thực thi. Các chỉnh sửa sau đó (scope location theo đúng kho DEMO và bổ sung outbound mẫu) chưa có kết quả CI riêng được xác nhận.
+- Source cập nhật sau cùng gồm seed `e94147b...`, workflow `50de924...`, README `be91093...`; tiếp tục theo dõi CI, không khẳng định seed đã chạy thành công trên MySQL cho tới khi job seed hoàn tất trên commit tương ứng.
+- Bộ seed chưa được thực thi trên database người dùng; không có quyền/kết nối DB được cung cấp trong phiên này. Không tự ý ghi vào bất kỳ database nào.
