@@ -507,3 +507,7 @@ User phản ánh nhiều giờ bị tiêu tốn vì mỗi lần bị ngắt quã
 - Lần kiểm tra cuối chưa có workflow run mới cho commit sửa CI. Vì vậy bước seed SQL vẫn **chưa được xác nhận PASS**; cần workflow mới chạy và kiểm tra cả lần nạp thứ nhất lẫn lần chạy lặp.
 - Seed SQL đã được mở rộng có đơn xuất Pending `DEMO-OUT-001` (20 CTN), không giữ tồn; phần duyệt/picking/release/handover phải thực hiện qua API/UI để đảm bảo ledger.
 - PR #3 vẫn Open + Draft, merged=false; không merge. Tiến độ tổng thể giữ **57%**.
+
+
+- CI wrapper follow-up: chuyển MySQL client sang image `mysql:8.0` có sẵn trong job service và thêm cờ `-i` để Docker chuyển stdin của file SQL vào mysql client. Commit mới nhất của workflow: `f21d648fdcd29b8666584b92ee68f92a1f50861f`.
+- Chưa có workflow run gắn với commit mới nhất tại lần kiểm tra; bước seed vẫn chờ CI thực thi lại. Hai lần CI trước đã chứng minh backend build/test và migration integration PASS, nhưng seed job dừng ở khâu cài mysql-client trên runner trước khi đọc SQL.
