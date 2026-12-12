@@ -1,4 +1,4 @@
-# Ghi chú tiếp tục dự án – UI Smart CFS
+# Ghi chú tiếp tục dự án – Victor Smart CFS
 
 > Tài liệu bàn giao trạng thái để tiếp tục công việc khi cuộc hội thoại bị gián đoạn. Cập nhật lần gần nhất: 12/12/2026 (UTC+7).
 
