@@ -474,3 +474,17 @@ User phản ánh nhiều giờ bị tiêu tốn vì mỗi lần bị ngắt quã
 - PR #3 vẫn Open + Draft, merged=false; không merge.
 - Tiến độ tổng thể giữ **57%** do còn thiếu UAT dữ liệu thực, OCR benchmark CFS/LCL và xác nhận triển khai.
 - Hạng mục kế tiếp sau khi chốt UI: chuẩn bị bộ dữ liệu demo liên kết xuyên suốt và script nạp database có thể chạy lặp an toàn (không nhân đôi bản ghi), bao gồm master data, inbound/shipment/container/cargo/receipt, kiểm tra, putaway/tồn, outbound/picking/release/handover, chứng từ và billing. Chỉ chạy trên database demo/dev được xác nhận; không nạp vào production và không ghi đè dữ liệu người dùng.
+
+
+## 2026-12-12 — Tạo bộ dữ liệu mẫu CFS và kiểm tra seed qua CI
+
+- Thêm `database/seed/demo-cfs-sample.sql`: dữ liệu DEMO có liên kết khách hàng → kho/khu/vị trí → shipment/container/B/L → receipt/cargo → inspection/discrepancy/hold → inventory balance/movement → document metadata → service type/rate/charge.
+- Bộ mẫu có 2 khách hàng, 1 kho, 2 khu, 3 vị trí, 2 shipment, 2 container, 2 B/L, 2 phiếu nhập, 3 cargo, 3 phiếu kiểm tra, 1 sai lệch thiếu 2 thùng, 1 hold đang Active, 2 inventory balances (tổng 160 CTN), 2 movements IN, 2 document metadata và 1 service charge Pending.
+- Hàng thiếu được giữ và không ghi tồn; hai cargo đạt kiểm tra mới có tồn/movement IN. Không seed outbound release/handover hoặc payment đã hoàn tất vì cần đi qua API để giữ đúng reservation, trạng thái và ledger.
+- Script chỉ INSERT khi tên database có segment `_demo` hoặc `_dev`; không xóa/cập nhật dữ liệu hiện có, dùng mã `DEMO-` để chạy lặp idempotent. Có truy vấn kiểm tra số lượng sau seed.
+- Thêm `database/seed/README.md` hướng dẫn chạy sau migration, nhấn mạnh chỉ chạy trên database demo/dev riêng và không chạy production.
+- Bổ sung CI job kiểm tra seed hai lần trên MySQL disposable database `uiscfs_demo`; kiểm tra số lượng bản ghi trước/sau lần chạy thứ hai phải giống nhau. Commit workflow + seed: `d45f6d7e370f064a2ff6613f2742b23a1440a40e` (workflow) cùng `dab84d8...` (SQL) và `1bdfd2e...` (README).
+- Tại thời điểm checkpoint chưa nhận được workflow run gắn với commit workflow mới; chưa tuyên bố SQL đã chạy thành công trên MySQL. CI phải xác nhận trước khi hướng dẫn nạp vào database người dùng.
+- Chưa kết nối/không có thông tin truy cập database demo của người dùng nên không có thao tác ghi dữ liệu trực tiếp vào DB thật. Script đã sẵn sàng trong repo để chạy sau khi có database DEV/DEMO.
+- PR #3 tiếp tục Open + Draft, không merge. Tiến độ giữ **57%** cho đến khi seed CI, UAT và OCR benchmark thực tế được xác nhận.
+- Tiếp theo: kiểm tra CI seed script; nếu pass, chuẩn bị dữ liệu outbound thông qua API/UI hoặc bộ request mẫu thay vì INSERT trạng thái hoàn tất trực tiếp bằng SQL; sau đó có thể nạp vào database demo khi có kết nối/đích DB xác nhận.
