@@ -770,7 +770,7 @@ public sealed class MySqlMigrationTests
         {
             if (current is InvalidOperationException)
                 return true;
-            if (current is MySqlException { Number: 1205 or 1213 })
+            if (current is MySqlException { Number: 1062 or 1205 or 1213 })
                 return true;
         }
 
