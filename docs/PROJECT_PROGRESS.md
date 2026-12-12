@@ -525,3 +525,12 @@ After an inbound receipt exists for a shipment, the bill of lading's number and 
 - CI #607 / run `48908534527` đã được trigger trên source fix; Python OCR job PASS, React đang Build, .NET đang khởi tạo MySQL container ở lần kiểm tra gần nhất. Chưa tuyên bố build giao diện đã PASS; cần theo dõi React job.
 - Hạng mục giao diện đã thay đổi: điều hướng theo nhóm, thanh tìm nhanh phân hệ, header workspace và menu tài khoản, sidebar thu gọn, hệ thống màu sắc/khoảng cách/nút/bảng/form dùng chung và responsive.
 - PR #3 tiếp tục Open + Draft, chưa merge.
+
+
+## UI styling follow-up — module controls
+
+- Bổ sung style dùng chung cho toolbar, tiêu đề phân hệ, Tabs, bộ lọc, bảng dữ liệu, phân trang, modal/form và nút thao tác từng dòng trong `src/index.css`. Mục tiêu là làm rõ nút chính/phụ và tăng khả năng nhận biết thao tác sửa/xóa mà không đổi handler nghiệp vụ.
+- Commit style bổ sung: `c5985573e2509eb25e01e720b609b8f01eac5992`.
+- CI #607 / run `48908534527` xác nhận React production build PASS và Python OCR job PASS sau khi sửa import dư tại commit `b56d55e...`; .NET backend vẫn in_progress ở lần kiểm tra cuối. Style bổ sung `c598557...` được commit sau đó và chưa có CI riêng được trả về.
+- PR #3 hiện tại: state `open`, draft=`true`, merged=`false`, mergeable=`true`, HEAD `c5985573e2509eb25e01e720b609b8f01eac5992`. Không merge và không bỏ Draft.
+- Bước tiếp theo: kiểm tra backend CI #607 kết thúc; xác nhận build cho commit style mới nhất nếu workflow kích hoạt. Sau đó xem giao diện thực tế từng phân hệ và tinh chỉnh các điểm còn chật/tràn trên mobile.
