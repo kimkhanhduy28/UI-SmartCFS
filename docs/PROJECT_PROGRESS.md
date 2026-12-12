@@ -613,3 +613,9 @@ After an inbound receipt exists for a shipment, the bill of lading's number and 
 - Cập nhật `.github/workflows/ci.yml` (working-directory và cache-dependency-path), README chạy frontend, và tiêu đề HTML.
 - Namespace .NET, solution, database, schema và các API contract được giữ nguyên để tránh rủi ro tương thích.
 - Việc đổi tên đã được ghi vào Git tree trên branch `feature/document-ai-ocr`; cần xác nhận CI frontend build sau commit.
+
+
+### CI feedback – OpenAI backend provider
+
+- CI #48912489733 phát hiện lỗi compile CS0246 trong `AIInferenceService.cs`: thiếu using `Microsoft.Extensions.Configuration` cho IConfiguration. Đây là lỗi compile, không phải lỗi API key hay OpenAI endpoint.
+- Đã bổ sung namespace còn thiếu ở commit kế tiếp; cần xác nhận CI mới pass .NET build và test provider.

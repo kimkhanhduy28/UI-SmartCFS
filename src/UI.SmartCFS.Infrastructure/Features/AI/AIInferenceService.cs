@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Configuration;
 using System.Data;
 using Microsoft.EntityFrameworkCore;
 using UI.SmartCFS.Application.Features.AI.Interfaces;

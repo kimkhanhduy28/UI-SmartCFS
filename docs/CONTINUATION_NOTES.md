@@ -543,3 +543,9 @@ User phản ánh nhiều giờ bị tiêu tốn vì mỗi lần bị ngắt quã
 - README cập nhật hướng dẫn PowerShell/User Secrets. OpenAI OCR trong Python OCR service là một pipeline riêng; thay đổi này tích hợp OpenAI vào chức năng chạy AI requests trong backend.
 - Chưa có API key của người dùng và chưa thực hiện API call thật, chưa xác nhận usage/billing/model access; sau khi CI pass sẽ hướng dẫn người dùng cấu hình key tại máy.
 - PR #3 tiếp tục Open + Draft; không merge vào main ở bước này.
+
+
+### CI feedback – OpenAI backend provider
+
+- CI #48912489733 phát hiện lỗi compile CS0246 trong `AIInferenceService.cs`: thiếu using `Microsoft.Extensions.Configuration` cho IConfiguration. Đây là lỗi compile, không phải lỗi API key hay OpenAI endpoint.
+- Đã bổ sung namespace còn thiếu ở commit kế tiếp; cần xác nhận CI mới pass .NET build và test provider.
