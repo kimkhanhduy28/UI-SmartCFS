@@ -89,6 +89,86 @@ public sealed class OpenAIInferenceProviderTests
         Assert.DoesNotContain("test-secret", error.Message);
     }
 
+
+    [Fact]
+    public async Task RejectsSuccessfulResponseWithMissingOutputArray()
+    {
+        var handler = new RecordingHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent("""{"id":"resp_test","status":"completed"}""", Encoding.UTF8, "application/json")
+        });
+        using var client = new HttpClient(handler);
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["AI:OpenAI:ApiKey"] = "test-secret" })
+            .Build();
+        var provider = new OpenAIInferenceProvider(client, configuration);
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            provider.GenerateAsync("gpt-4.1-mini", "test", null, CancellationToken.None));
+
+        Assert.Contains("output", error.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task RejectsSuccessfulResponseWithoutOutputText()
+    {
+        var handler = new RecordingHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(
+                """{"output":[{"type":"message","content":[{"type":"refusal","refusal":"Không thể thực hiện."}]}]}""",
+                Encoding.UTF8,
+                "application/json")
+        });
+        using var client = new HttpClient(handler);
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["AI:OpenAI:ApiKey"] = "test-secret" })
+            .Build();
+        var provider = new OpenAIInferenceProvider(client, configuration);
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            provider.GenerateAsync("gpt-4.1-mini", "test", null, CancellationToken.None));
+
+        Assert.Contains("văn bản", error.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task CombinesAllOutputTextPartsInResponseOrder()
+    {
+        var handler = new RecordingHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(
+                """{"output":[{"type":"message","content":[{"type":"output_text","text":"Dòng một."},{"type":"output_text","text":"Dòng hai."}]}]}""",
+                Encoding.UTF8,
+                "application/json")
+        });
+        using var client = new HttpClient(handler);
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["AI:OpenAI:ApiKey"] = "test-secret" })
+            .Build();
+        var provider = new OpenAIInferenceProvider(client, configuration);
+
+        var result = await provider.GenerateAsync("gpt-4.1-mini", "test", "dữ liệu", CancellationToken.None);
+
+        Assert.Equal($"Dòng một.{Environment.NewLine}Dòng hai.", result);
+    }
+
+    [Fact]
+    public async Task RejectsMalformedJsonResponse()
+    {
+        var handler = new RecordingHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent("{not-json", Encoding.UTF8, "application/json")
+        });
+        using var client = new HttpClient(handler);
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["AI:OpenAI:ApiKey"] = "test-secret" })
+            .Build();
+        var provider = new OpenAIInferenceProvider(client, configuration);
+
+        await Assert.ThrowsAsync<JsonException>(() =>
+            provider.GenerateAsync("gpt-4.1-mini", "test", null, CancellationToken.None));
+    }
+
     private sealed class RecordingHandler(
         Func<HttpRequestMessage, HttpResponseMessage> responseFactory) : HttpMessageHandler
     {
