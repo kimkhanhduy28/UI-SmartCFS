@@ -357,3 +357,12 @@ User phản ánh nhiều giờ bị tiêu tốn vì mỗi lần bị ngắt quã
 - MVP kho CFS đề xuất bắt buộc: master data + capacity; shipment/container/BOL/cargo/receipt; inspection + discrepancy/hold; putaway; stock ledger/reservation; transfer; count/adjustment; outbound/picking/release/handover; traceability; role authorization/audit + basic stock reports.
 - Phase 2 có thể lược/để sau nếu không thuộc yêu cầu hợp đồng: OCR/AI nâng cao, customer-tier pricing, dashboard/export tùy biến, object storage multi-instance, automation nâng cao. Billing/invoice chỉ cần MVP nếu vận hành CFS cần thu phí/lưu công nợ ngay trong hệ thống; nếu không có thể tích hợp/để phase 2.
 - Chưa kết luận kho hoàn thiện. Việc tiếp: lấy CI cho hai test mới; thêm MySQL concurrent count-vs-transfer / count approval; chạy UAT theo vai trò trên luồng nhập → putaway → kiểm kê → xuất → bàn giao. Giữ PR Open + Draft.
+
+
+## Checkpoint tiếp quản – CI #587/#588 đang chạy (12/12/2026)
+
+- CI #585 push và #586 pull_request đã PASS cho source `e51978fa39c01853e04dfcc6037f6374ce151653`, bao gồm test partial putaway hai batch / nhiều vị trí.
+- CI #587 push run `48904816391` và #588 pull_request run `48904825301` cho source `179145e0b0573f3e9f64ab2d335d4d18725ff199` đang in_progress. Frontend + Python job PASS, backend build PASS, .NET Test đang chạy, MySQL integration pending. Chưa kết luận source này PASS.
+- Service audit: InventoryCountService Create/Approve/Cancel và InboundService Putaway, InventoryService CreateMovement đều mở Serializable transaction. Pending count blocks movement; available stock and reservation invariant are checked. Race behavior needs MySQL integration evidence.
+- Tránh test concurrency count-vs-movement với kỳ vọng cố định một bên fail: tuần tự hóa hợp lệ có thể cho movement commit trước khi count snapshot hoặc count commit trước và block movement. Nếu thêm test, phải xác minh đúng trạng thái cuối và lịch sử theo thứ tự thực thi được điều khiển.
+- Tiếp tục sau checkpoint: nhận kết quả #587/#588; nếu fail, xem job log và sửa đúng lỗi source; nếu pass, đánh dấu MySQL concurrent inbound putaway hoàn tất. Sau đó tập trung UAT end-to-end warehouse và quyền theo vai trò; giữ PR Open + Draft.
