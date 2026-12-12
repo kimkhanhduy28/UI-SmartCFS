@@ -39,7 +39,7 @@ mysql -h 127.0.0.1 -u YOUR_DB_USER -p smartcfs_demo < database/seed/demo-cfs-sam
 
 Nhập mật khẩu khi MySQL hỏi; không ghi mật khẩu vào file script hoặc Git.
 
-4. Đọc bảng kết quả cuối script để kiểm tra số bản ghi theo từng nhóm. Chạy lại script lần nữa; số lượng phải giữ nguyên.
+4. Đọc bảng kết quả cuối script để kiểm tra số bản ghi theo từng nhóm. Chạy lại script lần nữa; số lượng phải giữ nguyên. CI của repository cũng kiểm tra việc chạy seed hai lần trên MySQL disposable để phát hiện bản ghi trùng.
 
 ## Giới hạn có chủ đích
 
