@@ -463,3 +463,14 @@ User phản ánh nhiều giờ bị tiêu tốn vì mỗi lần bị ngắt quã
 - PR #3: Open, Draft=true, merged=false, mergeable=true; HEAD `0e3989d803c575e1231641ac12f828fcb381ff1f`. Giữ nguyên Open + Draft, tuyệt đối không merge.
 - Tiến độ dự án giữ **57%**. Việc CI pass và polish UI không thay thế UAT thực tế, OCR benchmark tài liệu CFS/LCL đã ẩn danh, xác nhận triển khai và kiểm tra backup/storage.
 - Tiếp theo: xác nhận CI cho commit `0e3989d...`; tiếp tục rà soát các module UI còn lại (kiểm tra hàng, danh mục kho, báo cáo, phân quyền) và chuẩn bị checklist UAT xuyên suốt nhập → putaway → tồn/kiểm kê → xuất → bàn giao → truy vết.
+
+
+## 2026-12-12 — Xác nhận responsive UI và rà soát các phân hệ còn lại
+
+- Commit CSS responsive `0e3989d803c575e1231641ac12f828fcb381ff1f` đã được CI #611 push run `48909420046` và CI #612 pull_request run `48909425875` xác nhận SUCCESS.
+- Cả hai lượt đều PASS đủ 3 jobs: .NET build/tests/MySQL migration integration, React production build và Python OCR helper compile/tests.
+- Rà soát giao diện các module `InspectionPage.tsx`, `MasterDataPage.tsx`, `ReportsPage.tsx`, `IdentityAdminPage.tsx`: các bảng nhiều cột đều đã khai báo horizontal scroll; các trang có tabs/forms/modals được hưởng responsive safeguards dùng chung. Không phát hiện lý do đủ mạnh để sửa handler/API hoặc mở rộng nghiệp vụ trong lượt UI audit này.
+- Kết luận giai đoạn UI polish: app shell/menu, design system, toolbar/table/form controls và responsive cho mobile/tablet đã có CI build evidence. Chưa thay đổi nghiệp vụ và chưa coi đây là UAT giao diện trên thiết bị thực tế.
+- PR #3 vẫn Open + Draft, merged=false; không merge.
+- Tiến độ tổng thể giữ **57%** do còn thiếu UAT dữ liệu thực, OCR benchmark CFS/LCL và xác nhận triển khai.
+- Hạng mục kế tiếp sau khi chốt UI: chuẩn bị bộ dữ liệu demo liên kết xuyên suốt và script nạp database có thể chạy lặp an toàn (không nhân đôi bản ghi), bao gồm master data, inbound/shipment/container/cargo/receipt, kiểm tra, putaway/tồn, outbound/picking/release/handover, chứng từ và billing. Chỉ chạy trên database demo/dev được xác nhận; không nạp vào production và không ghi đè dữ liệu người dùng.
