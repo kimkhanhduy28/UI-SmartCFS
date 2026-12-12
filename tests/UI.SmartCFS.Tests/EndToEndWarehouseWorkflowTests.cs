@@ -138,4 +138,93 @@ public sealed class EndToEndWarehouseWorkflowTests
                 new CreateCargoHandoverRequest("HO-E2E-002", order.Id, "Another receiver",
                     null, null, null, null, null), null, CancellationToken.None));
     }
+
+    [Fact]
+    public async Task InboundReceiptSupportsMultiplePartialPutawaysAcrossLocations()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<AppDbContext>().UseSqlite(connection).Options;
+        await using var db = new AppDbContext(options);
+        await db.Database.EnsureCreatedAsync();
+
+        var customer = new Customer { CustomerCode = "CUS-PARTIAL", CompanyName = "Partial receipt customer" };
+        var warehouse = new Warehouse { WarehouseCode = "WH-PARTIAL", WarehouseName = "Partial receipt warehouse" };
+        var zone = new WarehouseZone { WarehouseId = warehouse.Id, ZoneCode = "P", ZoneName = "Partial zone" };
+        var firstLocation = new WarehouseLocation
+        {
+            ZoneId = zone.Id, LocationCode = "P-01", MaxWeight = 1000, MaxVolume = 1000
+        };
+        var secondLocation = new WarehouseLocation
+        {
+            ZoneId = zone.Id, LocationCode = "P-02", MaxWeight = 1000, MaxVolume = 1000
+        };
+        db.AddRange(customer, warehouse, zone, firstLocation, secondLocation);
+        await db.SaveChangesAsync();
+
+        var inbound = new InboundService(db);
+        var shipment = await inbound.CreateShipmentAsync(
+            new CreateShipmentRequest("SHIP-PARTIAL-001", customer.Id, "Partial receipt workflow", "LCL", DateTime.UtcNow),
+            CancellationToken.None);
+        var cargo = await inbound.CreateCargoAsync(
+            new CreateCargoRequest("CARGO-PARTIAL-001", shipment.Id, "Partial receipt cargo", "123456", null,
+                10, "PCS", 100, 10), CancellationToken.None);
+        var container = await inbound.CreateContainerAsync(
+            new CreateContainerRequest("CONT-PARTIAL-001", "20GP", 1000, "SEAL-PARTIAL", DateTime.UtcNow),
+            CancellationToken.None);
+        var receipt = await inbound.CreateReceiptAsync(
+            new CreateInboundReceiptRequest("RCV-PARTIAL-001", shipment.Id, container.Id,
+                DateTime.UtcNow, "Physical receipt is split across locations"), null, CancellationToken.None);
+
+        db.CargoInspections.Add(new CargoInspection
+        {
+            InspectionCode = "INSP-PARTIAL-001",
+            CargoId = cargo.Id,
+            InboundReceiptId = receipt.Id,
+            InspectionType = "Inbound",
+            ExpectedQuantity = 10,
+            ActualQuantity = 8,
+            Condition = "Short received",
+            Status = "Completed",
+            InspectedAt = DateTime.UtcNow
+        });
+        await db.SaveChangesAsync();
+
+        var firstPutaway = await inbound.PutawayReceiptAsync(
+            receipt.Id,
+            new PutawayInboundReceiptRequest(new[]
+            {
+                new InboundPutawayLineRequest(cargo.Id, firstLocation.Id, 3, "First batch")
+            }), null, CancellationToken.None);
+
+        Assert.NotNull(firstPutaway);
+        Assert.Equal("Partial", firstPutaway.Status);
+        Assert.Equal(3m, await db.InventoryBalances
+            .Where(x => x.CargoId == cargo.Id)
+            .SumAsync(x => x.QuantityOnHand));
+        Assert.Equal(3m, await db.InventoryMovements
+            .Where(x => x.ReferenceCode == receipt.ReceiptCode && x.MovementType == "IN")
+            .SumAsync(x => x.Quantity));
+
+        var secondPutaway = await inbound.PutawayReceiptAsync(
+            receipt.Id,
+            new PutawayInboundReceiptRequest(new[]
+            {
+                new InboundPutawayLineRequest(cargo.Id, secondLocation.Id, 5, "Second batch")
+            }), null, CancellationToken.None);
+
+        Assert.NotNull(secondPutaway);
+        Assert.Equal("Stored", secondPutaway.Status);
+        Assert.Equal(8m, await db.InventoryBalances
+            .Where(x => x.CargoId == cargo.Id)
+            .SumAsync(x => x.QuantityOnHand));
+        Assert.Equal(8m, await db.InventoryMovements
+            .Where(x => x.ReferenceCode == receipt.ReceiptCode && x.MovementType == "IN")
+            .SumAsync(x => x.Quantity));
+        Assert.Equal(2, await db.InventoryMovements
+            .CountAsync(x => x.ReferenceCode == receipt.ReceiptCode && x.MovementType == "IN"));
+        Assert.Equal(3m, (await db.InventoryBalances.SingleAsync(x => x.LocationId == firstLocation.Id)).QuantityOnHand);
+        Assert.Equal(5m, (await db.InventoryBalances.SingleAsync(x => x.LocationId == secondLocation.Id)).QuantityOnHand);
+    }
+
 }
