@@ -78,6 +78,10 @@ builder.Services.AddHttpClient<IOllamaInferenceProvider, OllamaInferenceProvider
 {
     client.Timeout = TimeSpan.FromMinutes(5);
 });
+builder.Services.AddHttpClient<IOpenAIInferenceProvider, OpenAIInferenceProvider>(client =>
+{
+    client.Timeout = TimeSpan.FromMinutes(5);
+});
 builder.Services.AddScoped<IAIInferenceService, AIInferenceService>();
 
 var jwtKey = builder.Configuration["Jwt:Key"];

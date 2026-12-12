@@ -90,18 +90,28 @@ Mặc định frontend gọi API tại `http://localhost:5298/api`. Có thể gh
 
 Sau khi tạo database riêng có tên chứa `_demo` hoặc `_dev` và áp dụng migrations, có thể nạp bộ dữ liệu mẫu bằng script [database/seed/demo-cfs-sample.sql](database/seed/demo-cfs-sample.sql). Đọc [hướng dẫn seed](database/seed/README.md) trước khi chạy. Script không xóa hoặc ghi đè dữ liệu hiện có; tuyệt đối không chạy trên production.
 
-## Tích hợp AI local bằng Ollama
+## Tích hợp AI qua OpenAI API hoặc Ollama
 
-1. Cài Ollama trên máy chạy mô hình và tải model phù hợp với tài nguyên phần cứng, ví dụ `ollama pull qwen2.5:3b`.
-2. Khởi động Ollama, mặc định API lắng nghe tại `http://localhost:11434`.
-3. Cấu hình endpoint cho backend bằng User Secrets:
+Backend hỗ trợ chọn một provider bằng cấu hình `AI:Provider`:
 
+**OpenAI API** (khuyến nghị khi muốn dùng model trên nền tảng OpenAI):
+
+PowerShell:
+```powershell
+setx OPENAI_API_KEY "YOUR_OPENAI_API_KEY"
+dotnet user-secrets set "AI:Provider" "openai" --project src/UI.SmartCFS.API
+dotnet user-secrets set "AI:OpenAI:Model" "gpt-4.1-mini" --project src/UI.SmartCFS.API
+```
+
+Mở terminal mới sau khi chạy `setx`. Có thể dùng `$env:OPENAI_API_KEY="..." ` cho phiên PowerShell hiện tại. Key chỉ được đọc ở backend, không đặt trong frontend hoặc commit vào Git. OpenAI provider gọi Responses API và không lưu response phía nhà cung cấp (`store=false`).
+
+**Ollama local** (không cần OpenAI key):
 ```bash
+dotnet user-secrets set "AI:Provider" "ollama" --project src/UI.SmartCFS.API
 dotnet user-secrets set "AI:Ollama:BaseUrl" "http://localhost:11434" --project src/UI.SmartCFS.API
 ```
 
-4. Tạo yêu cầu AI trong phân hệ AI, nhập đúng tên model đã tải (ví dụ `qwen2.5:3b`), loại tác vụ và dữ liệu đầu vào.
-5. Chọn **Chạy AI**. Backend gửi tác vụ tới Ollama, cập nhật trạng thái Pending → Running → Completed/Failed và lưu kết quả vào AIResult.
+Sau khi cấu hình, khởi động lại backend. Tạo yêu cầu AI trong phân hệ AI với tên model hợp lệ, loại tác vụ và dữ liệu đầu vào rồi chọn **Chạy AI**. Kết quả được lưu vào AIResult; các quyết định nghiệp vụ vẫn cần nhân viên rà soát.
 
 Nếu backend và Ollama chạy trên hai máy/containers khác nhau, thay `localhost` bằng địa chỉ mà backend có thể truy cập. Không expose Ollama trực tiếp ra Internet. Kết quả AI chỉ có tính hỗ trợ, không tự động quyết định phân loại, giữ hàng, xuất hàng hoặc tính phí.
 

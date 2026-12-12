@@ -530,3 +530,16 @@ User phản ánh nhiều giờ bị tiêu tốn vì mỗi lần bị ngắt quã
 - Cập nhật `.github/workflows/ci.yml` (working-directory và cache-dependency-path), README chạy frontend, và tiêu đề HTML.
 - Namespace .NET, solution, database, schema và các API contract được giữ nguyên để tránh rủi ro tương thích.
 - Việc đổi tên đã được ghi vào Git tree trên branch `feature/document-ai-ocr`; cần xác nhận CI frontend build sau commit.
+
+ 
+### Tích hợp OpenAI cho phân hệ AI backend
+
+- Đã bổ sung `OpenAIInferenceProvider` dùng OpenAI Responses API (`POST /v1/responses`), giữ nguyên Ollama provider.
+- Chọn provider bằng `AI:Provider` (`openai` hoặc `ollama`); mặc định `ollama` để không làm thay đổi môi trường đang chạy.
+- OpenAI API key đọc từ `AI:OpenAI:ApiKey` hoặc environment variable `OPENAI_API_KEY`; tuyệt đối không đưa key vào frontend hoặc Git.
+- Model dùng tên model của yêu cầu AI; nếu tên trống thì fallback `AI:OpenAI:Model` hoặc `gpt-4.1-mini`.
+- Responses request dùng `store=false`; response parser chỉ nhận nội dung `output_text`; lỗi API không trả lại response body nhạy cảm và giữ HTTP status/request ID.
+- Đã thêm unit tests cho request/auth/parse, thiếu key và lỗi HTTP; cần chờ CI chạy và xác nhận .NET build/test.
+- README cập nhật hướng dẫn PowerShell/User Secrets. OpenAI OCR trong Python OCR service là một pipeline riêng; thay đổi này tích hợp OpenAI vào chức năng chạy AI requests trong backend.
+- Chưa có API key của người dùng và chưa thực hiện API call thật, chưa xác nhận usage/billing/model access; sau khi CI pass sẽ hướng dẫn người dùng cấu hình key tại máy.
+- PR #3 tiếp tục Open + Draft; không merge vào main ở bước này.

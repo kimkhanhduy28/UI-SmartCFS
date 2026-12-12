@@ -9,12 +9,20 @@ namespace UI.SmartCFS.Infrastructure.Features.AI;
 public sealed class AIInferenceService : IAIInferenceService
 {
     private readonly AppDbContext _db;
-    private readonly IOllamaInferenceProvider _provider;
+    private readonly IOllamaInferenceProvider _ollamaProvider;
+    private readonly IOpenAIInferenceProvider _openAIProvider;
+    private readonly IConfiguration _configuration;
 
-    public AIInferenceService(AppDbContext db, IOllamaInferenceProvider provider)
+    public AIInferenceService(
+        AppDbContext db,
+        IOllamaInferenceProvider ollamaProvider,
+        IOpenAIInferenceProvider openAIProvider,
+        IConfiguration configuration)
     {
         _db = db;
-        _provider = provider;
+        _ollamaProvider = ollamaProvider;
+        _openAIProvider = openAIProvider;
+        _configuration = configuration;
     }
 
     public async Task ExecuteAsync(Guid requestId, CancellationToken cancellationToken)
@@ -38,11 +46,15 @@ public sealed class AIInferenceService : IAIInferenceService
 
         try
         {
-            var output = await _provider.GenerateAsync(
-                request.ModelName,
-                request.TaskType,
-                request.InputData,
-                cancellationToken);
+            var selectedProvider = (_configuration["AI:Provider"] ?? "ollama").Trim().ToLowerInvariant();
+            var output = selectedProvider switch
+            {
+                "ollama" => await _ollamaProvider.GenerateAsync(
+                    request.ModelName, request.TaskType, request.InputData, cancellationToken),
+                "openai" => await _openAIProvider.GenerateAsync(
+                    request.ModelName, request.TaskType, request.InputData, cancellationToken),
+                _ => throw new InvalidOperationException("AI:Provider chỉ hỗ trợ 'ollama' hoặc 'openai'.")
+            };
 
             await using var transaction = await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
             var current = await _db.AIRequests.FirstAsync(x => x.Id == requestId, cancellationToken);
@@ -54,7 +66,7 @@ public sealed class AIInferenceService : IAIInferenceService
                 AIRequestId = requestId,
                 ResultType = current.TaskType,
                 OutputData = output,
-                Explanation = "Kết quả được tạo bởi mô hình Ollama đã cấu hình. Cần nhân viên có thẩm quyền rà soát trước khi áp dụng vào vận hành."
+                Explanation = $"Kết quả được tạo bởi provider {selectedProvider}. Cần nhân viên có thẩm quyền rà soát trước khi áp dụng vào vận hành."
             };
             _db.AIResults.Add(result);
             current.Status = "Completed";
