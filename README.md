@@ -111,7 +111,7 @@ dotnet user-secrets set "AI:Provider" "ollama" --project src/UI.SmartCFS.API
 dotnet user-secrets set "AI:Ollama:BaseUrl" "http://localhost:11434" --project src/UI.SmartCFS.API
 ```
 
-Sau khi cấu hình, khởi động lại backend. Tạo yêu cầu AI trong phân hệ AI với tên model hợp lệ, loại tác vụ và dữ liệu đầu vào rồi chọn **Chạy AI**. Kết quả được lưu vào AIResult; các quyết định nghiệp vụ vẫn cần nhân viên rà soát.
+Sau khi cấu hình, khởi động lại backend. Khi tạo yêu cầu AI, nhập đúng tên model của provider đang chọn (ví dụ `gpt-4.1-mini` với OpenAI hoặc `qwen2.5:3b` với Ollama), loại tác vụ và dữ liệu đầu vào rồi chọn **Chạy AI**. Kết quả được lưu vào AIResult; các quyết định nghiệp vụ vẫn cần nhân viên rà soát.
 
 Nếu backend và Ollama chạy trên hai máy/containers khác nhau, thay `localhost` bằng địa chỉ mà backend có thể truy cập. Không expose Ollama trực tiếp ra Internet. Kết quả AI chỉ có tính hỗ trợ, không tự động quyết định phân loại, giữ hàng, xuất hàng hoặc tính phí.
 
