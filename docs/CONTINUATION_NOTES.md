@@ -409,3 +409,15 @@ User phản ánh nhiều giờ bị tiêu tốn vì mỗi lần bị ngắt quã
 - Bộ nhận diện xung đột mong đợi được mở rộng để nhận mã MySQL duplicate-key 1062 bên cạnh deadlock/lock-timeout. Test bàn giao ở các commit `5c14c435...` và `a46f599...` mới hơn CI #595/#596, chưa có bằng chứng CI xác nhận.
 - Tiến độ giữ **57%**; chưa tăng khi còn thiếu nghiệm thu rộng hơn. PR #3 vẫn Open + Draft, chưa merge.
 - Tiếp theo: chờ CI cho source mới nhất, đọc log backend nếu lỗi; tiếp tục truy vết outbound và kiểm thử OCR bằng tài liệu CFS/LCL thật cùng kiểm thử triển khai.
+
+
+## 2026-12-12 — CI #599 xác nhận test bàn giao đồng thời
+
+- Source test commit: `a46f5990876d49846269e64b54b2f3e19732ab6d`; CI #599 push run `48907804205` completed SUCCESS.
+- Backend: build 0 Warning / 0 Error; .NET tests 95/95 PASS; MySQL integration 7/7 PASS.
+- React production build PASS; Python OCR helper compile/tests PASS. CI job summary xác nhận cả ba jobs completed/success.
+- Test MySQL mới `ConcurrentHandoverCreationProducesOnlyOneRecordForReleasedOrder` nằm trong source được CI #599 kiểm tra; MySQL integration tăng từ 6 lên 7 test và cả suite PASS. Đây là bằng chứng chống tạo hai biên bản bàn giao cho cùng đơn xuất khi có hai DbContext đồng thời.
+- CI #595 push run `48907726534` và #596 pull_request run `48907731136` cũng đã hoàn tất SUCCESS cho commit dọn cảnh báo xUnit `762dc5bf6de41778384c3b0e5588bf2869b4c61a`.
+- PR #3 được kiểm tra lại: Open, Draft, merged=false, mergeable=true; HEAD docs checkpoint trước cập nhật là `1dba82f61d4d0636a0f3030cf0938d11545dedac`. Giữ nguyên Open + Draft, không merge.
+- Tiến độ ước lượng giữ ở **57%**; CI mới tăng độ tin cậy kiểm thử, không làm thay đổi độ bao phủ chức năng hay chứng cứ nghiệm thu thực tế.
+- Trọng tâm tiếp theo chuyển sang ổn định/đóng MVP, không mở rộng chức năng mới nếu không có lỗi hoặc yêu cầu bắt buộc: rà soát UAT theo luồng nhập → putaway → tồn/kiểm kê → xuất → bàn giao → truy vết; kiểm thử OCR với chứng từ CFS/LCL đã ẩn danh; rà soát quyền, cấu hình triển khai và backup/storage.
