@@ -619,3 +619,12 @@ After an inbound receipt exists for a shipment, the bill of lading's number and 
 
 - CI #48912489733 phát hiện lỗi compile CS0246 trong `AIInferenceService.cs`: thiếu using `Microsoft.Extensions.Configuration` cho IConfiguration. Đây là lỗi compile, không phải lỗi API key hay OpenAI endpoint.
 - Đã bổ sung namespace còn thiếu ở commit kế tiếp; cần xác nhận CI mới pass .NET build và test provider.
+
+
+### Trạng thái kiểm thử OpenAI provider và CI
+
+- Lỗi compile CS0246 do thiếu `using Microsoft.Extensions.Configuration;` đã được sửa ở commit `94e9a43c26acaf729827f71fa89c7f52156e0abb`.
+- Run #48912489733 được tạo trước commit sửa namespace nên vẫn báo lỗi cũ; không dùng run này để đánh giá bản sửa.
+- Run #48912918150 và lần rerun attempt 2 kết thúc failure trước khi runner khởi chạy: GitHub trả `runner_id=0`, `steps=[]` cho cả ba jobs. Đây là run không có log thực thi, chưa phải bằng chứng code build/test fail.
+- Commit code mới nhất trước checkpoint: `36a72199e4b2045bf4748f6c9525b023bfbc09cd`; cần trigger lại CI khi runner hoạt động để xác nhận .NET build, unit tests OpenAI provider, React build và Python OCR tests.
+- Chưa có API key trong môi trường kiểm thử; chưa gọi OpenAI thật hoặc xác nhận billing/model access.
