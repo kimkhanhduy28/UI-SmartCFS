@@ -403,3 +403,17 @@ After an inbound receipt exists for a shipment, the bill of lading's number and 
 - PR #3 vẫn Open + Draft, merged=false. GitHub metadata tạm báo mergeable=false ở lần kiểm tra sau commit; chưa xác định nguyên nhân, không thực hiện merge/rebase tự động. Cần kiểm tra lại trạng thái sau CI #583 nếu cần.
 - Hạn chế còn lại: chưa chạy OCR bằng bộ chứng từ CFS/LCL thật đã ẩn danh; PaddleOCR runtime/dependency compatibility trong môi trường deploy chưa được xác nhận; chưa có kiểm thử HTTP integration end-to-end qua host ASP.NET + Python service.
 - Bước tiếp theo: theo dõi run #583 đến kết quả cuối; nếu test mới fail, đọc đúng log và sửa. Nếu pass, chốt controller error mapping và chuyển sang kiểm thử end-to-end với bộ chứng từ mẫu ẩn danh.
+
+
+## Checkpoint OCR – CI #583 PASS toàn bộ (12/12/2026 UTC+7)
+
+- CI run #583: [48903288475](https://github.com/kimkhanhduy28/UI-SmartCFS/actions/runs/48903288475), trigger push.
+- Source SHA được chạy: `56f50f76a9b8a7c4b1954710e40443125db806b3`; PR #3 HEAD tại lần đối chiếu: `123b696afbb9c9840e72efc7274c70390228b0c9` (docs-only commit sau source SHA).
+- Kết quả: React production build PASS; Python OCR **26/26 tests PASS**; .NET Build PASS (**0 Warning, 0 Error**); .NET unit tests **94/94 PASS**; MySQL migration integration **3/3 PASS**.
+- Tổng số test có số đếm: **123 PASS, 0 FAIL, 0 SKIP** (26 Python + 94 .NET + 3 MySQL); React là build check, không cộng vào test count.
+- Hai test mới đã được xác nhận: OCR service unavailable → HTTP 503 và persisted AIRequest Failed; OCR timeout → HTTP 504 và persisted AIRequest Failed.
+- Warnings không làm fail: CS8604 nullable warnings tại MySQL integration tests; Node.js 20 action deprecation; Vite chunk-size warning; punycode/url deprecation; MySQL test-container configuration warnings.
+- PR #3: Open + Draft, merged=false; mergeable=true tại lần kiểm tra này. Không merge hoặc bỏ Draft.
+- Không chạy lại Python/React/.NET/MySQL cho cùng source nếu không có thay đổi tương ứng.
+- Việc còn mở: HTTP E2E xuyên ASP.NET host + Python OCR service; OCR trên chứng từ CFS/LCL thật đã ẩn danh và ground-truth; kiểm tra PaddleOCR runtime/dependency trên môi trường deploy; page-aware/chunk extraction; kiểm tra cancellation khi client chủ động hủy request.
+- Bước tiếp theo: đóng nhóm test controller error mapping; ưu tiên xây fixture E2E với tài liệu mẫu ẩn danh và đo chất lượng field extraction. Giữ PR Draft cho tới khi các acceptance còn lại được chứng minh.
