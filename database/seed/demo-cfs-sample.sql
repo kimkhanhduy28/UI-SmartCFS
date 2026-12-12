@@ -72,6 +72,7 @@ INSERT INTO WarehouseLocations
     (Id, ZoneId, LocationCode, Description, MaxWeight, MaxVolume, IsActive, CreatedAt)
 SELECT UUID(), z.Id, 'DEMO-A-01', 'Kệ A01 – hàng pallet', 5000.000, 40.000, 1, UTC_TIMESTAMP(6)
 FROM WarehouseZones z
+JOIN Warehouses w ON w.Id = z.WarehouseId AND w.WarehouseCode = 'DEMO-WH-01'
 WHERE @smartcfs_seed_enabled = 1 AND z.ZoneCode = 'DEMO-A'
   AND NOT EXISTS (SELECT 1 FROM WarehouseLocations l WHERE l.ZoneId = z.Id AND l.LocationCode = 'DEMO-A-01');
 
@@ -79,6 +80,7 @@ INSERT INTO WarehouseLocations
     (Id, ZoneId, LocationCode, Description, MaxWeight, MaxVolume, IsActive, CreatedAt)
 SELECT UUID(), z.Id, 'DEMO-A-02', 'Kệ A02 – hàng carton', 3000.000, 30.000, 1, UTC_TIMESTAMP(6)
 FROM WarehouseZones z
+JOIN Warehouses w ON w.Id = z.WarehouseId AND w.WarehouseCode = 'DEMO-WH-01'
 WHERE @smartcfs_seed_enabled = 1 AND z.ZoneCode = 'DEMO-A'
   AND NOT EXISTS (SELECT 1 FROM WarehouseLocations l WHERE l.ZoneId = z.Id AND l.LocationCode = 'DEMO-A-02');
 
@@ -86,6 +88,7 @@ INSERT INTO WarehouseLocations
     (Id, ZoneId, LocationCode, Description, MaxWeight, MaxVolume, IsActive, CreatedAt)
 SELECT UUID(), z.Id, 'DEMO-Q-01', 'Vị trí cách ly chờ xử lý', 2000.000, 20.000, 1, UTC_TIMESTAMP(6)
 FROM WarehouseZones z
+JOIN Warehouses w ON w.Id = z.WarehouseId AND w.WarehouseCode = 'DEMO-WH-01'
 WHERE @smartcfs_seed_enabled = 1 AND z.ZoneCode = 'DEMO-Q'
   AND NOT EXISTS (SELECT 1 FROM WarehouseLocations l WHERE l.ZoneId = z.Id AND l.LocationCode = 'DEMO-Q-01');
 
@@ -228,7 +231,10 @@ WHERE @smartcfs_seed_enabled = 1 AND g.CargoCode = 'DEMO-CGO-002'
 INSERT INTO InventoryBalances
     (Id, CargoId, LocationId, QuantityOnHand, QuantityReserved, Status, LastUpdatedAt, CreatedAt)
 SELECT UUID(), g.Id, l.Id, 120.000, 0.000, 'Available', UTC_TIMESTAMP(6), UTC_TIMESTAMP(6)
-FROM Cargoes g JOIN WarehouseLocations l ON l.LocationCode = 'DEMO-A-01'
+FROM Cargoes g
+JOIN WarehouseLocations l ON l.LocationCode = 'DEMO-A-01'
+JOIN WarehouseZones z ON z.Id = l.ZoneId
+JOIN Warehouses w ON w.Id = z.WarehouseId AND w.WarehouseCode = 'DEMO-WH-01'
 WHERE @smartcfs_seed_enabled = 1 AND g.CargoCode = 'DEMO-CGO-001'
   AND NOT EXISTS (
       SELECT 1 FROM InventoryBalances b WHERE b.CargoId = g.Id AND b.LocationId = l.Id
@@ -237,7 +243,10 @@ WHERE @smartcfs_seed_enabled = 1 AND g.CargoCode = 'DEMO-CGO-001'
 INSERT INTO InventoryBalances
     (Id, CargoId, LocationId, QuantityOnHand, QuantityReserved, Status, LastUpdatedAt, CreatedAt)
 SELECT UUID(), g.Id, l.Id, 40.000, 0.000, 'Available', UTC_TIMESTAMP(6), UTC_TIMESTAMP(6)
-FROM Cargoes g JOIN WarehouseLocations l ON l.LocationCode = 'DEMO-A-02'
+FROM Cargoes g
+JOIN WarehouseLocations l ON l.LocationCode = 'DEMO-A-02'
+JOIN WarehouseZones z ON z.Id = l.ZoneId
+JOIN Warehouses w ON w.Id = z.WarehouseId AND w.WarehouseCode = 'DEMO-WH-01'
 WHERE @smartcfs_seed_enabled = 1 AND g.CargoCode = 'DEMO-CGO-003'
   AND NOT EXISTS (
       SELECT 1 FROM InventoryBalances b WHERE b.CargoId = g.Id AND b.LocationId = l.Id
@@ -247,7 +256,10 @@ INSERT INTO InventoryMovements
     (Id, CargoId, FromLocationId, ToLocationId, MovementType, Quantity, ReferenceCode, Notes, MovementDate, CreatedAt)
 SELECT UUID(), g.Id, NULL, l.Id, 'IN', 120.000, 'DEMO-RCV-001',
        'Putaway demo – vị trí DEMO-A-01.', UTC_TIMESTAMP(6), UTC_TIMESTAMP(6)
-FROM Cargoes g JOIN WarehouseLocations l ON l.LocationCode = 'DEMO-A-01'
+FROM Cargoes g
+JOIN WarehouseLocations l ON l.LocationCode = 'DEMO-A-01'
+JOIN WarehouseZones z ON z.Id = l.ZoneId
+JOIN Warehouses w ON w.Id = z.WarehouseId AND w.WarehouseCode = 'DEMO-WH-01'
 WHERE @smartcfs_seed_enabled = 1 AND g.CargoCode = 'DEMO-CGO-001'
   AND NOT EXISTS (
       SELECT 1 FROM InventoryMovements m
@@ -258,7 +270,10 @@ INSERT INTO InventoryMovements
     (Id, CargoId, FromLocationId, ToLocationId, MovementType, Quantity, ReferenceCode, Notes, MovementDate, CreatedAt)
 SELECT UUID(), g.Id, NULL, l.Id, 'IN', 40.000, 'DEMO-RCV-002',
        'Putaway demo – vị trí DEMO-A-02.', UTC_TIMESTAMP(6), UTC_TIMESTAMP(6)
-FROM Cargoes g JOIN WarehouseLocations l ON l.LocationCode = 'DEMO-A-02'
+FROM Cargoes g
+JOIN WarehouseLocations l ON l.LocationCode = 'DEMO-A-02'
+JOIN WarehouseZones z ON z.Id = l.ZoneId
+JOIN Warehouses w ON w.Id = z.WarehouseId AND w.WarehouseCode = 'DEMO-WH-01'
 WHERE @smartcfs_seed_enabled = 1 AND g.CargoCode = 'DEMO-CGO-003'
   AND NOT EXISTS (
       SELECT 1 FROM InventoryMovements m
