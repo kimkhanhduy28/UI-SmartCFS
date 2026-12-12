@@ -497,3 +497,13 @@ User phản ánh nhiều giờ bị tiêu tốn vì mỗi lần bị ngắt quã
 - CI #617 push run `48910411499` và #618 pull_request run `48910419315` đã chạy cho thay đổi seed ban đầu: React PASS, Python PASS; .NET đang chạy test ở lần kiểm tra cuối. Job MySQL seed idempotency chưa đến bước thực thi. Các chỉnh sửa sau đó (scope location theo đúng kho DEMO và bổ sung outbound mẫu) chưa có kết quả CI riêng được xác nhận.
 - Source cập nhật sau cùng gồm seed `e94147b...`, workflow `50de924...`, README `be91093...`; tiếp tục theo dõi CI, không khẳng định seed đã chạy thành công trên MySQL cho tới khi job seed hoàn tất trên commit tương ứng.
 - Bộ seed chưa được thực thi trên database người dùng; không có quyền/kết nối DB được cung cấp trong phiên này. Không tự ý ghi vào bất kỳ database nào.
+
+
+### Xử lý lỗi môi trường CI khi kiểm tra seed MySQL
+
+- CI #617 / run `48910411499` và #618 / run `48910419315`: .NET build, .NET tests, MySQL migration integration, React build và Python OCR đều PASS.
+- Riêng bước seed CI thất bại trước khi chạy SQL do `apt-get install mysql-client` kéo thêm gói `mysql-server`, xung đột dịch vụ MySQL runner. Log xác nhận đây là lỗi cài client trên runner, chưa phải lỗi cú pháp/khóa ngoại của seed SQL.
+- Đã bỏ cài MySQL client trên host và chuyển bước seed sang dùng CLI từ image `mysql:8.0` đã được pull sẵn cho service container; commit sửa CI `d99f9de0bad6d587019f3eaefcd245e607cfe3fd`.
+- Lần kiểm tra cuối chưa có workflow run mới cho commit sửa CI. Vì vậy bước seed SQL vẫn **chưa được xác nhận PASS**; cần workflow mới chạy và kiểm tra cả lần nạp thứ nhất lẫn lần chạy lặp.
+- Seed SQL đã được mở rộng có đơn xuất Pending `DEMO-OUT-001` (20 CTN), không giữ tồn; phần duyệt/picking/release/handover phải thực hiện qua API/UI để đảm bảo ledger.
+- PR #3 vẫn Open + Draft, merged=false; không merge. Tiến độ tổng thể giữ **57%**.
