@@ -449,3 +449,11 @@ After an inbound receipt exists for a shipment, the bill of lading's number and 
 - Test MySQL concurrent inbound putaway trên source `179145e0b0573f3e9f64ab2d335d4d18725ff199` hiện có push CI #587 (run ID `48904816391`) và pull_request CI #588 (run ID `48904825301`), cả hai đang chạy tại thời điểm checkpoint. Frontend build và Python OCR job đã PASS; backend build đã PASS; .NET Test đang chạy; MySQL integration chưa bắt đầu. Chưa có kết quả cuối.
 - Kiểm tra service hiện tại: putaway và inventory movement đều dùng transaction Serializable; movement kiểm tra pending count và available stock; count create/approve/cancel cũng dùng Serializable và count pending freeze các cargo/location line. Cần CI MySQL mới để xác nhận race handling của inbound putaway trên DB thật.
 - Không thêm concurrency test count-vs-movement ở thời điểm này: kết quả hợp lệ phụ thuộc thứ tự tuần tự hóa (movement trước count hoặc count trước movement), cần thiết kế đồng bộ có thể chứng minh invariant, không chỉ assert một giao dịch luôn bị từ chối.
+
+
+## MySQL concurrency acceptance update (12/12/2026)
+
+- MySQL integration CI #587 (push) and #588 (pull_request) both PASS on source `179145e0b0573f3e9f64ab2d335d4d18725ff199`. Backend build PASS; SQLite/API test suite 95/95 PASS; MySQL integration 4/4 PASS. New `ConcurrentInboundPutawaysCannotReceiveMoreThanPhysicallyInspectedQuantity` passed on MySQL 8: simultaneous 6+6 against actual 10 yields one accepted putaway, stock 6, one IN movement, receipt Partial. Frontend build and Python OCR helper tests also PASS.
+- MySQL concurrency coverage now includes picking reservation, stock transfer, and inbound putaway, in addition to migrations and unique-index enforcement.
+- Added a further MySQL test `ConcurrentCountApprovalsApplyStockAdjustmentExactlyOnce` in source commit `443b5ecf1f4ac32871d5399f4aa24a87f218c34d`: concurrent approvals of one pending count should apply one adjustment only. Follow-up commit `5a2ee29704d001a34a0cdcbade327af49b70fd23` removes nullable warnings in concurrency assertions. At checkpoint, no CI runs were returned for these newer SHAs; test remains pending verification.
+- PR #3 remains Open + Draft, not merged. Latest observed PR head at this checkpoint should be refreshed after docs commits.
