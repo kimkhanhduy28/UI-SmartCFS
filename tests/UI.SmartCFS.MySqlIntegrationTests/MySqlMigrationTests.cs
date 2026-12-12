@@ -297,7 +297,7 @@ public sealed class MySqlMigrationTests
         var results = await Task.WhenAll(first, second);
 
         Assert.Single(results, x => x is null);
-        var rejected = Assert.Single(results, x => x is not null);
+        var rejected = results.Single(x => x is not null)!;
         Assert.True(IsExpectedConcurrencyConflict(rejected),
             $"Unexpected concurrent transfer failure: {rejected}");
 
@@ -425,7 +425,7 @@ public sealed class MySqlMigrationTests
         var results = await Task.WhenAll(first, second);
 
         Assert.Single(results, x => x is null);
-        var rejected = Assert.Single(results, x => x is not null);
+        var rejected = results.Single(x => x is not null)!;
         Assert.True(IsExpectedConcurrencyConflict(rejected),
             $"Unexpected concurrent inbound putaway failure: {rejected}");
 
