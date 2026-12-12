@@ -441,3 +441,11 @@ After an inbound receipt exists for a shipment, the bill of lading's number and 
 - MySQL integration hiện có migration/unique-index, concurrent picking, concurrent transfer. Test concurrent putaway mới cần CI xác nhận; concurrent count-vs-movement và count approval vẫn là acceptance tiếp theo.
 - Đề xuất đưa OCR/AI nâng cao, customer-tier pricing, dashboard nâng cao/export tùy biến, storage object multi-instance và tự động hóa nâng cao sang phase 2. Không chặn MVP kho nếu không có yêu cầu hợp đồng cụ thể; vẫn giữ nhập/xuất, kiểm kê, sai lệch, traceability, role/audit là bắt buộc.
 - PR #3 vẫn Open + Draft, merged=false. Không merge hoặc đổi Draft.
+
+
+## CI cập nhật – MySQL concurrent inbound putaway (12/12/2026)
+
+- Test multi-batch putaway nhiều vị trí trên source `e51978fa39c01853e04dfcc6037f6374ce151653` đã PASS cả push CI #585 và pull_request CI #586. Hai run xác nhận workflow xanh cho source SHA này.
+- Test MySQL concurrent inbound putaway trên source `179145e0b0573f3e9f64ab2d335d4d18725ff199` hiện có push CI #587 (run ID `48904816391`) và pull_request CI #588 (run ID `48904825301`), cả hai đang chạy tại thời điểm checkpoint. Frontend build và Python OCR job đã PASS; backend build đã PASS; .NET Test đang chạy; MySQL integration chưa bắt đầu. Chưa có kết quả cuối.
+- Kiểm tra service hiện tại: putaway và inventory movement đều dùng transaction Serializable; movement kiểm tra pending count và available stock; count create/approve/cancel cũng dùng Serializable và count pending freeze các cargo/location line. Cần CI MySQL mới để xác nhận race handling của inbound putaway trên DB thật.
+- Không thêm concurrency test count-vs-movement ở thời điểm này: kết quả hợp lệ phụ thuộc thứ tự tuần tự hóa (movement trước count hoặc count trước movement), cần thiết kế đồng bộ có thể chứng minh invariant, không chỉ assert một giao dịch luôn bị từ chối.
