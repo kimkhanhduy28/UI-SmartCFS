@@ -280,7 +280,28 @@ WHERE @smartcfs_seed_enabled = 1 AND g.CargoCode = 'DEMO-CGO-003'
       WHERE m.CargoId = g.Id AND m.ReferenceCode = 'DEMO-RCV-002' AND m.MovementType = 'IN'
   );
 
--- 5) Documents and billing reference data (no fake uploaded file is created)
+-- 5) A pending outbound request for the UI; no stock is reserved until the workflow is approved/picked.
+INSERT INTO OutboundOrders
+    (Id, OrderCode, CustomerId, ReferenceNumber, RequestedDate, PlannedReleaseDate, Status, Notes, CreatedAt)
+SELECT UUID(), 'DEMO-OUT-001', c.Id, 'DEMO-REF-OUT-001',
+       UTC_TIMESTAMP(6), DATE_ADD(UTC_TIMESTAMP(6), INTERVAL 2 DAY), 'Pending',
+       'Đơn xuất demo đang chờ duyệt; chưa giữ tồn kho.', UTC_TIMESTAMP(6)
+FROM Customers c
+WHERE @smartcfs_seed_enabled = 1 AND c.CustomerCode = 'DEMO-CUS-001'
+  AND NOT EXISTS (SELECT 1 FROM OutboundOrders WHERE OrderCode = 'DEMO-OUT-001');
+
+INSERT INTO OutboundOrderDetails
+    (Id, OutboundOrderId, CargoId, RequestedQuantity, ApprovedQuantity, ReleasedQuantity, Unit, Notes, CreatedAt)
+SELECT UUID(), o.Id, g.Id, 20.000, 0.000, 0.000, 'CTN',
+       'Yêu cầu xuất thử 20 thùng; cần thực hiện duyệt và picking qua UI/API.', UTC_TIMESTAMP(6)
+FROM OutboundOrders o JOIN Cargoes g ON g.CargoCode = 'DEMO-CGO-001'
+WHERE @smartcfs_seed_enabled = 1 AND o.OrderCode = 'DEMO-OUT-001'
+  AND NOT EXISTS (
+      SELECT 1 FROM OutboundOrderDetails d
+      WHERE d.OutboundOrderId = o.Id AND d.CargoId = g.Id
+  );
+
+-- 6) Documents and billing reference data (no fake uploaded file is created)
 INSERT INTO CargoDocuments
     (Id, DocumentCode, DocumentName, DocumentType, ShipmentId, CargoId, Status, Notes, CreatedAt)
 SELECT UUID(), 'DEMO-DOC-001', 'Bill of Lading – DEMO-BL-001', 'BillOfLading',
