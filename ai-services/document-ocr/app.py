@@ -13,7 +13,7 @@ from ocr_helpers import detect_type, extract_fields
 from ocr_schema import OcrResponse
 from ocr_ai import extract_with_fallback
 
-app = FastAPI(title="U&I Smart CFS Document OCR", version="1.0.0")
+app = FastAPI(title="Victor Smart CFS Document OCR", version="1.0.0")
 ocr_engine: Any | None = None
 MAX_BYTES = 20 * 1024 * 1024
 ALLOWED = {".pdf", ".png", ".jpg", ".jpeg", ".tif", ".tiff"}

@@ -30,8 +30,8 @@
   - Role được phép: `ADMIN,MANAGER,STAFF` (theo InboundController).
 - Kết quả bao gồm cargo, shipment/customer, B/L của shipment, receipt có liên kết qua cargo inspection, inspection history, discrepancies, cargo holds, inventory balances và inventory movements.
 - Receipt được liên kết thông qua `CargoInspection.InboundReceiptId`. Không suy luận cargo thuộc mọi receipt của shipment; điều này tránh hiển thị receipt sai khi shipment được chia thành nhiều phiếu.
-- Đã tạo giao diện `frontend/ui-smart-cfs/src/modules/inbound/CargoTraceabilityPanel.tsx`.
-- Đã thêm mục menu **Truy vết cargo** vào `frontend/ui-smart-cfs/src/App.tsx`.
+- Đã tạo giao diện `frontend/victor-smart-cfs/src/modules/inbound/CargoTraceabilityPanel.tsx`.
+- Đã thêm mục menu **Truy vết cargo** vào `frontend/victor-smart-cfs/src/App.tsx`.
 - Đã bổ sung test `CargoTraceabilityReturnsOnlyLinkedReceiptsAndChronologicalHistory` trong `InboundWorkflowTests.cs`: cargo có hai receipt được liên kết qua inspection, B/L, container, discrepancy, hold đã release, movement theo thời gian và cargo không tồn tại. Commit test: `3b3a07a`. CI #481 (run `48897039134`) xác nhận frontend, .NET build/test và MySQL migration integration SUCCESS.
 - Các commit gần nhất:
   - `cfe5713` – API traceability service/controller/contract/DTO (các thay đổi được ghi thành các commit tuần tự trên branch).
@@ -90,7 +90,7 @@ Files:
 - `ai-services/document-ocr/ocr_schema.py`: Pydantic schema cho document type, extracted fields, confidence và response.
 - `ai-services/document-ocr/app.py`: kết hợp OCR engine, rule fallback và OpenAI provider.
 - `ai-services/document-ocr/tests/test_ocr_helpers.py`: unit tests cho document classification, fields, null handling, response schema, fallback và strict OpenAI JSON schema.
-- `frontend/ui-smart-cfs/src/modules/documents/DocumentOcrPanel.tsx`: hiển thị provider/model, warnings và field confidence.
+- `frontend/victor-smart-cfs/src/modules/documents/DocumentOcrPanel.tsx`: hiển thị provider/model, warnings và field confidence.
 
 Cấu hình sau này trên máy chủ Python (không đưa key vào Git, React hoặc appsettings):
 - `OPENAI_API_KEY`: secret environment variable.
@@ -425,7 +425,7 @@ User phản ánh nhiều giờ bị tiêu tốn vì mỗi lần bị ngắt quã
 
 ## 2026-12-12 — Làm mới giao diện tổng thể Smart CFS
 
-- Làm mới khung ứng dụng tại `frontend/ui-smart-cfs/src/App.tsx`: menu trái được nhóm theo Tổng quan / Vận hành kho / Hồ sơ & Phân tích / Hệ thống; đổi nhãn điều hướng rõ nghĩa hơn; thêm thanh tìm nhanh phân hệ; tiêu đề trang theo workspace; menu tài khoản có thao tác đăng xuất; thu gọn/mở rộng sidebar.
+- Làm mới khung ứng dụng tại `frontend/victor-smart-cfs/src/App.tsx`: menu trái được nhóm theo Tổng quan / Vận hành kho / Hồ sơ & Phân tích / Hệ thống; đổi nhãn điều hướng rõ nghĩa hơn; thêm thanh tìm nhanh phân hệ; tiêu đề trang theo workspace; menu tài khoản có thao tác đăng xuất; thu gọn/mở rộng sidebar.
 - Thiết kế lại `src/index.css` theo giao diện quản trị hiện đại: nền sáng trung tính, sidebar navy, điểm nhấn xanh, typography đồng bộ, khoảng cách và bo góc thống nhất, trạng thái hover/focus, bảng và form Ant Design, responsive cho tablet/mobile.
 - Tinh gọn `src/App.css` thành style bổ trợ dashboard, không thay đổi logic API hoặc nghiệp vụ.
 - Các phân hệ nghiệp vụ hiện có vẫn được giữ nguyên component và client API; thay đổi tập trung ở app shell, điều hướng và lớp thiết kế dùng chung.
@@ -458,7 +458,7 @@ User phản ánh nhiều giờ bị tiêu tốn vì mỗi lần bị ngắt quã
 - CI #607 / run `48908534527` đã hoàn tất SUCCESS trên source sau sửa import: .NET build + tests + MySQL migration integration PASS, React production build PASS, Python OCR helper checks PASS.
 - CI #609 / run `48908649725` (push) và CI #610 / run `48908656352` (pull_request) đều SUCCESS cho commit UI `c5985573e2509eb25e01e720b609b8f01eac5992`.
 - Rà soát nhanh `InventoryPage.tsx`, `OutboundPage.tsx`, `DocumentsPage.tsx`: các bảng có nhiều cột, tab và bộ lọc có nguy cơ chật/tràn trên màn hình nhỏ; biểu mẫu và modal cũng cần giới hạn kích thước theo viewport.
-- Bổ sung CSS responsive dùng chung tại `frontend/ui-smart-cfs/src/index.css`: cuộn ngang tabs/bảng trên mobile, giới hạn chiều rộng controls, ngắt dòng nội dung cell dài, điều chỉnh modal và chiều cao vùng nội dung theo viewport. Không thay đổi API, handler hoặc logic nghiệp vụ.
+- Bổ sung CSS responsive dùng chung tại `frontend/victor-smart-cfs/src/index.css`: cuộn ngang tabs/bảng trên mobile, giới hạn chiều rộng controls, ngắt dòng nội dung cell dài, điều chỉnh modal và chiều cao vùng nội dung theo viewport. Không thay đổi API, handler hoặc logic nghiệp vụ.
 - Commit mới nhất: `0e3989d803c575e1231641ac12f828fcb381ff1f`. Chưa thấy workflow run push/pull_request gắn với commit này tại thời điểm kiểm tra; không tuyên bố CSS mới đã được CI xác nhận.
 - PR #3: Open, Draft=true, merged=false, mergeable=true; HEAD `0e3989d803c575e1231641ac12f828fcb381ff1f`. Giữ nguyên Open + Draft, tuyệt đối không merge.
 - Tiến độ dự án giữ **57%**. Việc CI pass và polish UI không thay thế UAT thực tế, OCR benchmark tài liệu CFS/LCL đã ẩn danh, xác nhận triển khai và kiểm tra backup/storage.
@@ -515,7 +515,7 @@ User phản ánh nhiều giờ bị tiêu tốn vì mỗi lần bị ngắt quã
 
 ### Đổi nhận diện thương hiệu và rà soát tích hợp OpenAI
 
-- Đã đổi nhãn thương hiệu hiển thị từ `U&I Smart CFS` sang `Victor Smart CFS` trong màn hình đăng nhập, sidebar, footer; đổi brand mark từ `UI` sang `V`; cập nhật tiêu đề tab trình duyệt, README và tiêu đề tài liệu tiến độ.
+- Đã đổi nhãn thương hiệu hiển thị từ `Victor Smart CFS` sang `Victor Smart CFS` trong màn hình đăng nhập, sidebar, footer; đổi brand mark từ `UI` sang `V`; cập nhật tiêu đề tab trình duyệt, README và tiêu đề tài liệu tiến độ.
 - Commit thương hiệu gần nhất: `d931de36621ce6e8cfade12a514878d1cad9f1a3`. Chưa có CI mới gắn với head này; cần xác nhận React build sau thay đổi branding.
 - Rà soát backend cho thấy AI inference hiện đăng ký `OllamaInferenceProvider` và gọi endpoint `AI:Ollama:BaseUrl`; OCR tài liệu là dịch vụ Python PaddleOCR riêng. Chưa có OpenAI SDK/provider, chưa đọc `OPENAI_API_KEY`, nên chỉ thêm key OpenAI vào môi trường hiện tại sẽ **không tự làm hệ thống gọi OpenAI**.
 - Khi người dùng sẵn sàng, bước tích hợp tiếp theo là bổ sung OpenAI provider phía backend (không đặt key trong React/frontend, không commit key vào Git), cấu hình bằng environment/secret store, chọn provider/model qua cấu hình, xử lý timeout/rate limit/chi phí và kiểm thử API thật. PaddleOCR vẫn có thể tiếp tục làm OCR; OpenAI có thể được dùng cho bước diễn giải/chuẩn hóa/trích xuất có cấu trúc nếu cần.
@@ -525,7 +525,7 @@ User phản ánh nhiều giờ bị tiêu tốn vì mỗi lần bị ngắt quã
 
 ### Đồng bộ tên thư mục frontend
 
-- Đổi đường dẫn ứng dụng React từ `frontend/ui-smart-cfs` sang `frontend/victor-smart-cfs`.
+- Đổi đường dẫn ứng dụng React từ `frontend/victor-smart-cfs` sang `frontend/victor-smart-cfs`.
 - Đồng bộ `package.json` và `package-lock.json` sang tên package `victor-smart-cfs`.
 - Cập nhật `.github/workflows/ci.yml` (working-directory và cache-dependency-path), README chạy frontend, và tiêu đề HTML.
 - Namespace .NET, solution, database, schema và các API contract được giữ nguyên để tránh rủi ro tương thích.

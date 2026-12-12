@@ -1,4 +1,4 @@
-# U&I Smart CFS – Document OCR
+# Victor Smart CFS – Document OCR
 
 Dịch vụ OCR nội bộ dùng PaddleOCR, nhận PDF/hình ảnh chứng từ và trả về văn bản cùng trường dữ liệu gợi ý. Kết quả chỉ là dữ liệu AI trích xuất, luôn cần nhân viên kiểm tra trước khi ghi vào nghiệp vụ kho.
 
