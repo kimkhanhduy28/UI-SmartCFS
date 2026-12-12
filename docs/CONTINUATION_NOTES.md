@@ -386,3 +386,15 @@ User phản ánh nhiều giờ bị tiêu tốn vì mỗi lần bị ngắt quã
 - CI #593 (push, run `48906787859`) và #594 (pull_request, run `48906793348`) đang chạy tại thời điểm ghi chú. Chưa xác nhận test mới PASS.
 - Baseline trước thay đổi: CI #591/#592 PASS trên source `5a2ee29704d001a34a0cdcbade327af49b70fd23`; .NET 95/95, MySQL 4/4, React build và Python OCR helper đều PASS.
 - Việc tiếp theo: đọc kết quả CI #593/#594; xử lý lỗi nếu có; sau đó kiểm thử đồng thời tạo biên bản bàn giao và tiếp tục kiểm thử truy vết outbound. Giữ PR Open + Draft.
+
+
+## 2026-12-12 — Kết quả CI test đồng thời giải phóng đơn xuất
+
+- Commit kiểm thử: `1e32cdbf3fadaed007055dcca46ee1b2df2306b2`.
+- CI #593 (push, run `48906787859`) và #594 (pull_request, run `48906793348`) đã hoàn tất SUCCESS.
+- Log backend ở cả hai run xác nhận: .NET build 0 lỗi; bộ test .NET 95/95 PASS; MySQL integration 6/6 PASS. React production build và Python OCR helper cũng PASS.
+- Test mới `ConcurrentOutboundReleaseDeductsStockAndWritesOutboundMovementExactlyOnce` PASS trên MySQL: hai DbContext gọi giải phóng cùng lúc, chỉ một request thành công; tồn thực tế và giữ chỗ chỉ trừ một lần; ReleasedQuantity cập nhật đúng; chỉ có một movement OUT.
+- Phát hiện một cảnh báo analyzer xUnit2013 do dùng Assert.Equal để kiểm tra số phần tử. Đã sửa thành `Assert.Single(movement)` trong commit `762dc5bf6de41778384c3b0e5588bf2869b4c61a`. CI cho commit dọn cảnh báo chưa xuất hiện tại thời điểm cập nhật.
+- Tiến độ ước lượng giữ ở **57%** (ước lượng độ bao phủ code, không phải % nghiệm thu hoặc production-ready). Chưa tăng % khi các luồng nghiệp vụ và UAT thực tế còn cần xác minh.
+- PR #3 vẫn Open + Draft, chưa merge.
+- Tiếp theo: xác nhận CI commit cleanup; bổ sung kiểm thử MySQL chống tạo hai biên bản bàn giao đồng thời và hoàn thiện truy vết từ đơn xuất tới bàn giao; OCR mẫu CFS/LCL thật và kiểm thử triển khai vẫn là hạng mục mở.
