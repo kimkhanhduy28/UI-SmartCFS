@@ -481,3 +481,14 @@ After an inbound receipt exists for a shipment, the bill of lading's number and 
 - Progress estimate remains **57%**. This is source-coverage planning estimate, not UAT/production readiness; no percentage increase until additional workflows and acceptance evidence are validated.
 - PR #3 remains Open + Draft, not merged. Current branch includes the warning cleanup commit.
 - Next: confirm CI for cleanup commit; continue MySQL concurrent handover uniqueness test and outbound-to-handover traceability; retain real OCR/CFS sample and deployment acceptance as outstanding.
+
+
+## Checkpoint 2026-12-12 — handover concurrency test added
+
+- Latest source commit: `a46f5990876d49846269e64b54b2f3e19732ab6d`.
+- Outbound release test evidence remains PASS on source `1e32cdbf3fadaed007055dcca46ee1b2df2306b2`: CI #593/#594 both succeeded; .NET 95/95, MySQL 6/6, React and OCR helper jobs passed.
+- Follow-up commit `762dc5bf6de41778384c3b0e5588bf2869b4c61a` cleans xUnit2013 collection assertion warning. CI #595/#596 is running for this cleanup commit; frontend and Python jobs passed, backend job was still running at checkpoint.
+- Added MySQL concurrency test `ConcurrentHandoverCreationProducesOnlyOneRecordForReleasedOrder` to verify two independent DbContexts cannot create two handover records for one Released order. Updated expected conflict classifier to include MySQL duplicate-key 1062 as well as deadlock/lock-timeout.
+- The handover test and conflict-classifier commits `5c14c435...` / `a46f599...` are newer than CI #595/#596 and have not yet been validated by CI at checkpoint.
+- Progress estimate remains **57%**; no increase until broader acceptance evidence is completed. PR #3 remains Open + Draft and is not merged.
+- Next: wait for CI on latest source; if CI fails, inspect backend logs and adjust fixture/conflict expectations. Continue with full outbound traceability and real OCR sample/deployment acceptance.
