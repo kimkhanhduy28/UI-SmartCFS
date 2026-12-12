@@ -492,3 +492,15 @@ After an inbound receipt exists for a shipment, the bill of lading's number and 
 - The handover test and conflict-classifier commits `5c14c435...` / `a46f599...` are newer than CI #595/#596 and have not yet been validated by CI at checkpoint.
 - Progress estimate remains **57%**; no increase until broader acceptance evidence is completed. PR #3 remains Open + Draft and is not merged.
 - Next: wait for CI on latest source; if CI fails, inspect backend logs and adjust fixture/conflict expectations. Continue with full outbound traceability and real OCR sample/deployment acceptance.
+
+
+## 2026-12-12 — CI #599 xác nhận test bàn giao đồng thời
+
+- Source test commit: `a46f5990876d49846269e64b54b2f3e19732ab6d`; CI #599 push run `48907804205` completed SUCCESS.
+- Backend: build 0 Warning / 0 Error; .NET tests 95/95 PASS; MySQL integration 7/7 PASS.
+- React production build PASS; Python OCR helper compile/tests PASS. CI job summary xác nhận cả ba jobs completed/success.
+- Test MySQL mới `ConcurrentHandoverCreationProducesOnlyOneRecordForReleasedOrder` nằm trong source được CI #599 kiểm tra; MySQL integration tăng từ 6 lên 7 test và cả suite PASS. Đây là bằng chứng chống tạo hai biên bản bàn giao cho cùng đơn xuất khi có hai DbContext đồng thời.
+- CI #595 push run `48907726534` và #596 pull_request run `48907731136` cũng đã hoàn tất SUCCESS cho commit dọn cảnh báo xUnit `762dc5bf6de41778384c3b0e5588bf2869b4c61a`.
+- PR #3 được kiểm tra lại: Open, Draft, merged=false, mergeable=true; HEAD docs checkpoint trước cập nhật là `1dba82f61d4d0636a0f3030cf0938d11545dedac`. Giữ nguyên Open + Draft, không merge.
+- Tiến độ ước lượng giữ ở **57%**; CI mới tăng độ tin cậy kiểm thử, không làm thay đổi độ bao phủ chức năng hay chứng cứ nghiệm thu thực tế.
+- Trọng tâm tiếp theo chuyển sang ổn định/đóng MVP, không mở rộng chức năng mới nếu không có lỗi hoặc yêu cầu bắt buộc: rà soát UAT theo luồng nhập → putaway → tồn/kiểm kê → xuất → bàn giao → truy vết; kiểm thử OCR với chứng từ CFS/LCL đã ẩn danh; rà soát quyền, cấu hình triển khai và backup/storage.
