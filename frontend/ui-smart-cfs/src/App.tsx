@@ -66,7 +66,7 @@ function Login({ onLogin }: { onLogin: (session: UserSession) => void }) {
     } finally { setLoading(false) }
   }
   return <div className="login-page"><Card className="login-card" bordered={false}>
-    <div className="brand-mark">UI</div><Typography.Title level={2}>U&I Smart CFS</Typography.Title>
+    <div className="brand-mark">V</div><Typography.Title level={2}>Victor Smart CFS</Typography.Title>
     <Typography.Paragraph type="secondary">Hệ thống quản lý kho CFS thông minh</Typography.Paragraph>
     <Form form={form} layout="vertical" onFinish={submit} requiredMark={false}>
       <Form.Item name="usernameOrEmail" label="Tên đăng nhập hoặc email" rules={[{ required: true, message: 'Nhập tài khoản' }]}><Input size="large" prefix={<UserOutlined />} placeholder="username hoặc email" /></Form.Item>
@@ -111,7 +111,7 @@ function Dashboard({ session, onLogout }: { session: UserSession; onLogout: () =
 
   return <Layout className="app-shell">
     <Layout.Sider trigger={null} collapsible collapsed={collapsed} collapsedWidth={78} width={264} className="sidebar">
-      <div className="side-brand"><div className="brand-mark">UI</div>{!collapsed && <div className="brand-copy"><b>U&I Smart CFS</b><small>SMART CFS PLATFORM</small></div>}</div><div className="side-caption">{!collapsed && <span>MENU CHÍNH</span>}</div>
+      <div className="side-brand"><div className="brand-mark">V</div>{!collapsed && <div className="brand-copy"><b>Victor Smart CFS</b><small>SMART CFS PLATFORM</small></div>}</div><div className="side-caption">{!collapsed && <span>MENU CHÍNH</span>}</div>
       <Menu theme="dark" mode="inline" selectedKeys={[selected]} items={menuItems} onClick={({ key }) => void loadModule(key)} />
       <div className="side-bottom">{!collapsed && <><div className="sidebar-status"><span className="status-dot" /> Hệ thống sẵn sàng</div><small>SMART CFS · v1.0</small></>}</div>
     </Layout.Sider>
@@ -172,7 +172,7 @@ function Dashboard({ session, onLogout }: { session: UserSession; onLogout: () =
         </> : <Card className="section-card" title={titleMap[selected]} extra={endpointMap[selected] ? <Button icon={<SearchOutlined />} onClick={() => void loadModule(selected)}>Tải lại</Button> : null}>
           {endpointMap[selected] ? <Table rowKey="id" columns={columns} dataSource={rows} loading={loading} pagination={{ pageSize: 10, showSizeChanger: true }} locale={{ emptyText: loaded ? 'Chưa có dữ liệu' : 'Nhấn tải lại để lấy dữ liệu' }} scroll={{ x: 700 }} /> : <Typography.Paragraph type="secondary">Phân hệ này đang được hoàn thiện giao diện và kết nối nghiệp vụ.</Typography.Paragraph>}
         </Card>}
-        <div className="footer-note">U&I Smart CFS · Intelligent Container Freight Station Management System</div>
+        <div className="footer-note">Victor Smart CFS · Intelligent Container Freight Station Management System</div>
       </Layout.Content>
     </Layout>
   </Layout>
