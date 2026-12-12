@@ -398,3 +398,14 @@ User phản ánh nhiều giờ bị tiêu tốn vì mỗi lần bị ngắt quã
 - Tiến độ ước lượng giữ ở **57%** (ước lượng độ bao phủ code, không phải % nghiệm thu hoặc production-ready). Chưa tăng % khi các luồng nghiệp vụ và UAT thực tế còn cần xác minh.
 - PR #3 vẫn Open + Draft, chưa merge.
 - Tiếp theo: xác nhận CI commit cleanup; bổ sung kiểm thử MySQL chống tạo hai biên bản bàn giao đồng thời và hoàn thiện truy vết từ đơn xuất tới bàn giao; OCR mẫu CFS/LCL thật và kiểm thử triển khai vẫn là hạng mục mở.
+
+
+## 2026-12-12 — Thêm test đồng thời tạo biên bản bàn giao
+
+- Source mới nhất: `a46f5990876d49846269e64b54b2f3e19732ab6d`.
+- Test đồng thời giải phóng đơn xuất đã PASS trên source `1e32cdbf3fadaed007055dcca46ee1b2df2306b2`: CI #593/#594 thành công; .NET 95/95, MySQL 6/6, React và OCR helper đều PASS.
+- Commit `762dc5bf6de41778384c3b0e5588bf2869b4c61a` dọn cảnh báo xUnit2013. CI #595/#596 đang chạy cho commit cleanup; frontend và Python đã PASS, backend còn chạy tại thời điểm ghi chú.
+- Bổ sung test MySQL `ConcurrentHandoverCreationProducesOnlyOneRecordForReleasedOrder`: hai DbContext độc lập cùng tạo biên bản cho một đơn Released, kỳ vọng chỉ có một bản ghi bàn giao.
+- Bộ nhận diện xung đột mong đợi được mở rộng để nhận mã MySQL duplicate-key 1062 bên cạnh deadlock/lock-timeout. Test bàn giao ở các commit `5c14c435...` và `a46f599...` mới hơn CI #595/#596, chưa có bằng chứng CI xác nhận.
+- Tiến độ giữ **57%**; chưa tăng khi còn thiếu nghiệm thu rộng hơn. PR #3 vẫn Open + Draft, chưa merge.
+- Tiếp theo: chờ CI cho source mới nhất, đọc log backend nếu lỗi; tiếp tục truy vết outbound và kiểm thử OCR bằng tài liệu CFS/LCL thật cùng kiểm thử triển khai.
