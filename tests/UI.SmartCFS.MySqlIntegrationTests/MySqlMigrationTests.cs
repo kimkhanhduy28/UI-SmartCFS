@@ -697,6 +697,73 @@ public sealed class MySqlMigrationTests
         Assert.Equal(10m, outboundMovement.Quantity);
     }
 
+
+    [Fact]
+    public async Task ConcurrentHandoverCreationProducesOnlyOneRecordForReleasedOrder()
+    {
+        var connectionString = Environment.GetEnvironmentVariable("SMARTCFS_MYSQL_TEST_CONNECTION");
+        Assert.False(string.IsNullOrWhiteSpace(connectionString));
+
+        var customerId = Guid.NewGuid();
+        var orderId = Guid.NewGuid();
+        var options = new DbContextOptionsBuilder<AppDbContext>()
+            .UseMySQL(connectionString!)
+            .Options;
+
+        await using (var seed = new AppDbContext(options))
+        {
+            await seed.Database.MigrateAsync();
+            seed.AddRange(
+                new UI.SmartCFS.Domain.Entities.MasterData.Customer
+                {
+                    Id = customerId, CustomerCode = $"MYSQL-HO-CU-{customerId:N}",
+                    CompanyName = "Concurrent handover customer", IsActive = true
+                },
+                new UI.SmartCFS.Domain.Entities.Outbound.OutboundOrder
+                {
+                    Id = orderId, OrderCode = $"MYSQL-HO-ORDER-{orderId:N}",
+                    CustomerId = customerId, RequestedDate = DateTime.UtcNow, Status = "Released"
+                });
+            await seed.SaveChangesAsync();
+        }
+
+        var start = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        async Task<Exception?> TryCreateHandoverAsync(string code)
+        {
+            await start.Task;
+            try
+            {
+                await using var db = new AppDbContext(options);
+                var service = new OutboundService(db);
+                await service.CreateHandoverAsync(
+                    new CreateCargoHandoverRequest(code, orderId, "Receiver", "0900000000",
+                        "51A-12345", "Driver", null, null),
+                    null, CancellationToken.None);
+                return null;
+            }
+            catch (Exception ex)
+            {
+                return ex;
+            }
+        }
+
+        var first = TryCreateHandoverAsync($"MYSQL-HO-{Guid.NewGuid():N}");
+        var second = TryCreateHandoverAsync($"MYSQL-HO-{Guid.NewGuid():N}");
+        start.SetResult(true);
+        var results = await Task.WhenAll(first, second);
+
+        Assert.Single(results, x => x is null);
+        var rejected = results.Single(x => x is not null)!;
+        Assert.True(IsExpectedConcurrencyConflict(rejected),
+            $"Unexpected concurrent handover failure: {rejected}");
+
+        await using var verify = new AppDbContext(options);
+        var handovers = await verify.CargoHandovers
+            .Where(x => x.OutboundOrderId == orderId)
+            .ToListAsync();
+        Assert.Single(handovers);
+    }
+
     private static bool IsExpectedConcurrencyConflict(Exception exception)
     {
         for (Exception? current = exception; current is not null; current = current.InnerException)
