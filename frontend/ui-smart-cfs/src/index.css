@@ -166,3 +166,32 @@ button, input, textarea, select { font: inherit; }
 .content .ant-input-textarea textarea { min-height: 72px; }
 .content .ant-btn-dashed { border-color: #cbd8eb; color: #426ba9; background: #f8fbff; }
 .content .ant-btn-dashed:hover { border-color: #8eb1f5 !important; color: #245fda !important; background: #f1f6ff !important; }
+
+
+/* Responsive safeguards for dense warehouse workflows */
+.content .ant-tabs-nav-wrap { min-width: 0; }
+.content .ant-tabs-nav-list { flex-wrap: nowrap; }
+.content .ant-table-wrapper { max-width: 100%; }
+.content .ant-table-cell { overflow-wrap: anywhere; }
+.content .ant-table-cell .ant-space { max-width: 100%; }
+.content .ant-picker, .content .ant-select, .content .ant-input-number { max-width: 100%; }
+.content .ant-form-list-item, .content .ant-form-item-control-input-content { min-width: 0; }
+.content .ant-modal .ant-modal-body { overscroll-behavior: contain; }
+@media (max-width: 760px) {
+  .content .ant-tabs-nav { overflow: visible; }
+  .content .ant-tabs-nav-wrap { overflow-x: auto; scrollbar-width: thin; }
+  .content .ant-tabs-tab { flex: 0 0 auto; padding-inline: 9px; }
+  .content .ant-table-wrapper { overflow-x: auto; }
+  .content .ant-table { min-width: 620px; }
+  .content .ant-space { max-width: 100%; }
+  .content .ant-space-item { min-width: 0; }
+  .content .ant-picker { width: 100%; }
+  .content .ant-modal { max-width: calc(100vw - 20px); margin: 10px auto; }
+  .content .ant-modal .ant-modal-content { padding: 18px; }
+  .content .ant-modal .ant-modal-body { max-height: calc(100dvh - 190px); }
+}
+@media (max-width: 480px) {
+  .content .ant-table { min-width: 560px; }
+  .content .ant-form-item { margin-bottom: 14px; }
+  .content .ant-modal .ant-modal-content { padding: 15px; }
+}
