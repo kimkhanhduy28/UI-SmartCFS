@@ -429,3 +429,15 @@ After an inbound receipt exists for a shipment, the bill of lading's number and 
 - PR #3 HEAD: `e51978fa39c01853e04dfcc6037f6374ce151653`; Open + Draft, merged=false. Metadata hiện báo mergeable=false; không tự merge/rebase.
 - Nghiệp vụ CFS chưa được đánh dấu hoàn tất: còn thiếu acceptance nhiều đợt/multi-location, thiếu-thừa/đối chiếu, nhiều receipt trên cùng shipment, concurrency MySQL cho putaway/movement/count, và UI/API E2E với role thực tế.
 - Việc tiếp theo: xác nhận CI chạy trên commit test mới; sau đó bổ sung kiểm thử MySQL concurrency cho putaway/transfer/count và rà soát nghiệp vụ thiếu/thừa/hold/discrepancy trước khi tuyên bố inbound hoàn tất.
+
+
+## Phạm vi MVP kho CFS và kiểm thử putaway đồng thời (12/12/2026 UTC+7)
+
+- Phạm vi MVP để tuyên bố hoàn thiện nghiệp vụ kho: (1) master data kho/khu/vị trí/sức chứa; (2) shipment/container/B-L/cargo và receipt; (3) kiểm đếm thực tế + discrepancy/hold; (4) putaway nhiều đợt/nhiều vị trí; (5) tồn on-hand/reserved/available + movement ledger; (6) transfer; (7) inventory count + approval/adjustment; (8) outbound order/reservation/picking/inspection/release/handover; (9) cargo traceability; (10) authorization, audit và báo cáo tồn cơ bản.
+- Đối chiếu test hiện có: SQLite InboundWorkflowTests đã có partial putaway 2 batch, shortage reconciliation, declared-vs-actual/open discrepancy, latest reinspection, hold/discrepancy gate, receipt-specific reconciliation, cargo traceability. EndToEndWarehouseWorkflowTests cover inbound → outbound → handover. MySQL integration đã có concurrent picking và concurrent transfer.
+- Đã bổ sung MySQL test `ConcurrentInboundPutawaysCannotReceiveMoreThanPhysicallyInspectedQuantity` vào `tests/UI.SmartCFS.MySqlIntegrationTests/MySqlMigrationTests.cs`: hai context đồng thời putaway 6 + 6 trên inspection 10; yêu cầu chỉ một transaction thành công, on-hand=6, đúng một IN movement, receipt Partial.
+- Commit test MySQL: `179145e0b0573f3e9f64ab2d335d4d18725ff199`. Commit test multi-location: `e51978fa39c01853e04dfcc6037f6374ce151653`.
+- Kiểm tra workflow runs và combined status cho commit MySQL mới: chưa có run/status. Do đó cả test mới multi-location và concurrent putaway **đang chờ CI**, chưa được đánh dấu PASS. Không dùng CI #583 (source cũ) làm bằng chứng.
+- MySQL integration hiện có migration/unique-index, concurrent picking, concurrent transfer. Test concurrent putaway mới cần CI xác nhận; concurrent count-vs-movement và count approval vẫn là acceptance tiếp theo.
+- Đề xuất đưa OCR/AI nâng cao, customer-tier pricing, dashboard nâng cao/export tùy biến, storage object multi-instance và tự động hóa nâng cao sang phase 2. Không chặn MVP kho nếu không có yêu cầu hợp đồng cụ thể; vẫn giữ nhập/xuất, kiểm kê, sai lệch, traceability, role/audit là bắt buộc.
+- PR #3 vẫn Open + Draft, merged=false. Không merge hoặc đổi Draft.
