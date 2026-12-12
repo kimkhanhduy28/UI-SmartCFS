@@ -417,3 +417,15 @@ After an inbound receipt exists for a shipment, the bill of lading's number and 
 - Không chạy lại Python/React/.NET/MySQL cho cùng source nếu không có thay đổi tương ứng.
 - Việc còn mở: HTTP E2E xuyên ASP.NET host + Python OCR service; OCR trên chứng từ CFS/LCL thật đã ẩn danh và ground-truth; kiểm tra PaddleOCR runtime/dependency trên môi trường deploy; page-aware/chunk extraction; kiểm tra cancellation khi client chủ động hủy request.
 - Bước tiếp theo: đóng nhóm test controller error mapping; ưu tiên xây fixture E2E với tài liệu mẫu ẩn danh và đo chất lượng field extraction. Giữ PR Draft cho tới khi các acceptance còn lại được chứng minh.
+
+
+## Nghiệm thu nhập kho CFS – bổ sung test putaway nhiều đợt (12/12/2026 UTC+7)
+
+- Rà soát `InboundService.PutawayReceiptAsync`: backend đã hỗ trợ putaway nhiều đợt; tổng IN theo receipt/cargo không được vượt ActualQuantity của lần kiểm đếm Completed mới nhất; receipt ở trạng thái Partial cho đến khi putaway đủ số lượng kiểm đếm, sau đó Stored. OCR/declaration quantity không được dùng thay số lượng thực nhận. Discrepancy chưa xử lý và CargoHold Active chặn putaway.
+- Phát hiện khoảng trống kiểm thử: `EndToEndWarehouseWorkflowTests.InboundPutawayToOutboundHandoverMaintainsStockLedger` chỉ cover một lần putaway toàn bộ 10 units vào một location; chưa có regression test nhiều batch/multiple locations.
+- Đã thêm test-only `InboundReceiptSupportsMultiplePartialPutawaysAcrossLocations` trong `tests/UI.SmartCFS.Tests/EndToEndWarehouseWorkflowTests.cs`: khai báo 10, kiểm đếm thực tế thiếu còn 8; putaway đợt 1 là 3 vào P-01 → Partial; đợt 2 là 5 vào P-02 → Stored; tổng tồn và ledger IN phải bằng 8, tách đúng 3/5 theo location.
+- Commit test: `e51978fa39c01853e04dfcc6037f6374ce151653`.
+- Kiểm tra workflow runs cho commit trên cả push và pull_request: chưa có run được trả về tại thời điểm checkpoint. Vì vậy test mới **chưa được CI xác nhận**; không tuyên bố pass và không dùng CI #583 để xác nhận source commit mới.
+- PR #3 HEAD: `e51978fa39c01853e04dfcc6037f6374ce151653`; Open + Draft, merged=false. Metadata hiện báo mergeable=false; không tự merge/rebase.
+- Nghiệp vụ CFS chưa được đánh dấu hoàn tất: còn thiếu acceptance nhiều đợt/multi-location, thiếu-thừa/đối chiếu, nhiều receipt trên cùng shipment, concurrency MySQL cho putaway/movement/count, và UI/API E2E với role thực tế.
+- Việc tiếp theo: xác nhận CI chạy trên commit test mới; sau đó bổ sung kiểm thử MySQL concurrency cho putaway/transfer/count và rà soát nghiệp vụ thiếu/thừa/hold/discrepancy trước khi tuyên bố inbound hoàn tất.
