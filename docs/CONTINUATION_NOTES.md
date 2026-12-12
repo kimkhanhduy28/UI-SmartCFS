@@ -374,3 +374,15 @@ User phản ánh nhiều giờ bị tiêu tốn vì mỗi lần bị ngắt quã
 - The MySQL suite now covers migration/unique constraints, concurrent picking reservations, concurrent transfers and concurrent inbound putaway.
 - Added MySQL concurrent count approval idempotency test in commit `443b5ecf1f4ac32871d5399f4aa24a87f218c34d`; then normalized nullable concurrency assertion values in commit `5a2ee29704d001a34a0cdcbade327af49b70fd23`. Workflow runs for these newer commits returned empty at this check; do not claim the new test passed until CI evidence arrives.
 - Continue with count approval CI. If green, inventory-count approval now has direct MySQL concurrent coverage. Then focus on broader outbound MySQL release/cancel concurrency and complete operational UAT. PR #3 must remain Open + Draft, never merge automatically.
+
+
+## 2026-12-12 — Tiếp tục kiểm thử đồng thời xuất kho
+
+- Source commit mới: `1e32cdbf3fadaed007055dcca46ee1b2df2306b2`.
+- PR #3 HEAD đã cập nhật tới commit này; PR vẫn Open + Draft, chưa merge.
+- Bổ sung test MySQL `ConcurrentOutboundReleaseDeductsStockAndWritesOutboundMovementExactlyOnce` trong `tests/UI.SmartCFS.MySqlIntegrationTests/MySqlMigrationTests.cs`.
+- Test tạo dữ liệu xuất kho hợp lệ: đơn ReadyForRelease, inspection Completed/Passed, release check Passed, picking task Completed đủ lượng, tồn kho đã giữ đủ. Hai DbContext độc lập gọi Released đồng thời.
+- Kỳ vọng: đúng một request thành công, request còn lại nhận xung đột cạnh tranh hợp lệ; on-hand/reserved về 0 một lần; ReleasedQuantity = 10; chỉ có một movement OUT.
+- CI #593 (push, run `48906787859`) và #594 (pull_request, run `48906793348`) đang chạy tại thời điểm ghi chú. Chưa xác nhận test mới PASS.
+- Baseline trước thay đổi: CI #591/#592 PASS trên source `5a2ee29704d001a34a0cdcbade327af49b70fd23`; .NET 95/95, MySQL 4/4, React build và Python OCR helper đều PASS.
+- Việc tiếp theo: đọc kết quả CI #593/#594; xử lý lỗi nếu có; sau đó kiểm thử đồng thời tạo biên bản bàn giao và tiếp tục kiểm thử truy vết outbound. Giữ PR Open + Draft.
