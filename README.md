@@ -20,7 +20,7 @@ src/
   UI.SmartCFS.Application/     # DTOs và service contracts
   UI.SmartCFS.Domain/          # Domain entities
   UI.SmartCFS.Infrastructure/  # EF Core, persistence, service implementations
-frontend/ui-smart-cfs/         # React application
+frontend/victor-smart-cfs/         # React application
 ai-services/                   # Future AI model services
 docs/                          # Architecture and requirements
 ```
@@ -79,7 +79,7 @@ Swagger được bật trong Development. Health endpoint: `/health`.
 ## Chạy frontend
 
 ```bash
-cd frontend/ui-smart-cfs
+cd frontend/victor-smart-cfs
 npm ci
 npm run dev
 ```

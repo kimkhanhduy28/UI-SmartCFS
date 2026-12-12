@@ -604,3 +604,12 @@ After an inbound receipt exists for a shipment, the bill of lading's number and 
 - Khi người dùng sẵn sàng, bước tích hợp tiếp theo là bổ sung OpenAI provider phía backend (không đặt key trong React/frontend, không commit key vào Git), cấu hình bằng environment/secret store, chọn provider/model qua cấu hình, xử lý timeout/rate limit/chi phí và kiểm thử API thật. PaddleOCR vẫn có thể tiếp tục làm OCR; OpenAI có thể được dùng cho bước diễn giải/chuẩn hóa/trích xuất có cấu trúc nếu cần.
 - Hướng dẫn chạy sau cùng sẽ bao gồm DB MySQL, migrations, JWT secret, dịch vụ OCR Python, cấu hình AI provider, backend và frontend; cần health-check và chạy smoke test/UAT, không thể khẳng định chỉ dán key rồi chạy là hoàn tất.
 - PR #3 vẫn Open + Draft, merged=false; chưa merge. Giữ tiến độ tổng thể 57% cho tới khi CI, seed, UAT và OCR benchmark được xác nhận.
+
+
+### Đồng bộ tên thư mục frontend
+
+- Đổi đường dẫn ứng dụng React từ `frontend/ui-smart-cfs` sang `frontend/victor-smart-cfs`.
+- Đồng bộ `package.json` và `package-lock.json` sang tên package `victor-smart-cfs`.
+- Cập nhật `.github/workflows/ci.yml` (working-directory và cache-dependency-path), README chạy frontend, và tiêu đề HTML.
+- Namespace .NET, solution, database, schema và các API contract được giữ nguyên để tránh rủi ro tương thích.
+- Việc đổi tên đã được ghi vào Git tree trên branch `feature/document-ai-ocr`; cần xác nhận CI frontend build sau commit.
