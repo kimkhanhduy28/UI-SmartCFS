@@ -421,3 +421,15 @@ User phản ánh nhiều giờ bị tiêu tốn vì mỗi lần bị ngắt quã
 - PR #3 được kiểm tra lại: Open, Draft, merged=false, mergeable=true; HEAD docs checkpoint trước cập nhật là `1dba82f61d4d0636a0f3030cf0938d11545dedac`. Giữ nguyên Open + Draft, không merge.
 - Tiến độ ước lượng giữ ở **57%**; CI mới tăng độ tin cậy kiểm thử, không làm thay đổi độ bao phủ chức năng hay chứng cứ nghiệm thu thực tế.
 - Trọng tâm tiếp theo chuyển sang ổn định/đóng MVP, không mở rộng chức năng mới nếu không có lỗi hoặc yêu cầu bắt buộc: rà soát UAT theo luồng nhập → putaway → tồn/kiểm kê → xuất → bàn giao → truy vết; kiểm thử OCR với chứng từ CFS/LCL đã ẩn danh; rà soát quyền, cấu hình triển khai và backup/storage.
+
+
+## 2026-12-12 — Làm mới giao diện tổng thể Smart CFS
+
+- Làm mới khung ứng dụng tại `frontend/ui-smart-cfs/src/App.tsx`: menu trái được nhóm theo Tổng quan / Vận hành kho / Hồ sơ & Phân tích / Hệ thống; đổi nhãn điều hướng rõ nghĩa hơn; thêm thanh tìm nhanh phân hệ; tiêu đề trang theo workspace; menu tài khoản có thao tác đăng xuất; thu gọn/mở rộng sidebar.
+- Thiết kế lại `src/index.css` theo giao diện quản trị hiện đại: nền sáng trung tính, sidebar navy, điểm nhấn xanh, typography đồng bộ, khoảng cách và bo góc thống nhất, trạng thái hover/focus, bảng và form Ant Design, responsive cho tablet/mobile.
+- Tinh gọn `src/App.css` thành style bổ trợ dashboard, không thay đổi logic API hoặc nghiệp vụ.
+- Các phân hệ nghiệp vụ hiện có vẫn được giữ nguyên component và client API; thay đổi tập trung ở app shell, điều hướng và lớp thiết kế dùng chung.
+- Commits UI: `58526cfe20bdc37daccba6e9c2528166672554a3` (App shell/navigation), `de5062699e99bc7e804505b59b7cdccce285f40b` (design system), `ad31ca17f8750e06937faff67b7080e918a31a7c` (dashboard styling).
+- CI #606 / run `48908460326` đã trigger cho PR #3; tại checkpoint, React đang cài dependencies, Python đang cài Pydantic và .NET đang khởi tạo MySQL container. Chưa có kết quả build frontend; cần chờ job React và xử lý lỗi compile/CSS nếu có.
+- PR #3 vẫn Open + Draft, merged=false. Giữ nguyên, không merge.
+- Tiếp theo: kiểm tra CI #606, sửa lỗi giao diện/TypeScript nếu có; sau đó rà soát từng phân hệ để thống nhất tiêu đề, toolbar, filter, nút chính/phụ, modal/form và bảng mà không đổi nghiệp vụ.
