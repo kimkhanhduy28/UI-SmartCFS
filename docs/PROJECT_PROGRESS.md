@@ -1,4 +1,4 @@
-# Project Progress — U&I Smart CFS
+# Project Progress — Victor Smart CFS
 
 > Updated: 2026-12-12  
 > Branch: `feature/document-ai-ocr`  
