@@ -21,6 +21,7 @@ Bộ seed này tạo dữ liệu demo có liên kết khóa ngoại để kiểm
 | Phiếu nhập / cargo | `DEMO-RCV-001..002`, `DEMO-CGO-001..003` | Ba dòng hàng liên kết hai phiếu nhập |
 | Kiểm tra / sai lệch / hold | `DEMO-INSP-001..003`, `DEMO-DIS-001`, `DEMO-HOLD-001` | Hai dòng đạt, một dòng thiếu 2 thùng đang bị giữ |
 | Tồn / movement | `DEMO-RCV-001..002` | 160 thùng đã putaway tại hai vị trí |
+| Đơn xuất | `DEMO-OUT-001` | Đơn Pending 20 thùng; chưa reserve tồn, cần duyệt/picking qua UI/API |
 | Chứng từ | `DEMO-DOC-001..002` | Metadata B/L và Packing List, chưa có file |
 | Billing | `DEMO-STO`, `DEMO-RATE-STO-001`, `DEMO-CHG-001` | Phí lưu kho mẫu ở trạng thái Pending |
 
