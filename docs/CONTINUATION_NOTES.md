@@ -347,3 +347,13 @@ User phản ánh nhiều giờ bị tiêu tốn vì mỗi lần bị ngắt quã
 - PR #3 hiện Open + Draft, merged=false; mergeable=false tại lần kiểm tra. Giữ nguyên trạng thái, không rebase/merge tự động.
 - Đánh giá tiến độ nghiệp vụ CFS: core workflows đã triển khai rộng nhưng chưa thể gọi hoàn thiện; còn thiếu acceptance E2E thật, MySQL concurrency cho putaway/transfer/count, đối chiếu thiếu/thừa và multi-receipt/multi-batch trên dữ liệu thực tế, role/permission UAT và triển khai storage/OCR.
 - Bước tiếp: kiểm tra trigger CI đúng source SHA một lần nữa; nếu không có run, ghi rõ cần push/PR event từ GitHub để workflow kích hoạt (connector hiện không có dispatch workflow). Sau khi CI xác nhận test, tiếp tục test concurrency MySQL và discrepancy reconciliation.
+
+
+## Checkpoint tiếp quản – xác định MVP kho CFS, thêm MySQL concurrent putaway (12/12/2026 UTC+7)
+
+- Hai test commit chưa có CI evidence: `e51978fa39c01853e04dfcc6037f6374ce151653` (multi-batch across locations) và `179145e0b0573f3e9f64ab2d335d4d18725ff199` (MySQL concurrent putaway). Fetch workflow runs theo push/pull_request và combined status cho SHA mới trả rỗng. Không tuyên bố pass.
+- MySQL test mới seed shipment/container/cargo/receipt/inspection + location, sau đó chạy hai DbContext đồng thời putaway 6+6 trên actual 10; mong một lệnh thành công, lệnh còn lại conflict, tồn 6, một IN movement, receipt Partial.
+- Test hiện có đã cover nhiều điểm: InboundWorkflowTests có multi-batch, shortage reconciliation, declared-vs-actual discrepancy, latest reinspection, active hold/unresolved discrepancy gate, receipt-specific reconciliation và traceability. EndToEndWarehouseWorkflowTests cover inbound → outbound → handover. MySQL integration cover migration/index, concurrent picking, concurrent transfer.
+- MVP kho CFS đề xuất bắt buộc: master data + capacity; shipment/container/BOL/cargo/receipt; inspection + discrepancy/hold; putaway; stock ledger/reservation; transfer; count/adjustment; outbound/picking/release/handover; traceability; role authorization/audit + basic stock reports.
+- Phase 2 có thể lược/để sau nếu không thuộc yêu cầu hợp đồng: OCR/AI nâng cao, customer-tier pricing, dashboard/export tùy biến, object storage multi-instance, automation nâng cao. Billing/invoice chỉ cần MVP nếu vận hành CFS cần thu phí/lưu công nợ ngay trong hệ thống; nếu không có thể tích hợp/để phase 2.
+- Chưa kết luận kho hoàn thiện. Việc tiếp: lấy CI cho hai test mới; thêm MySQL concurrent count-vs-transfer / count approval; chạy UAT theo vai trò trên luồng nhập → putaway → kiểm kê → xuất → bàn giao. Giữ PR Open + Draft.
