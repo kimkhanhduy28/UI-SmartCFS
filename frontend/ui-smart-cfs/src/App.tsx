@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import { App as AntApp, Avatar, Badge, Button, Card, Col, ConfigProvider, Dropdown, Form, Input, Layout, Menu, Progress, Row, Space, Statistic, Table, Tag, Tooltip, Typography } from 'antd'
-import { AppstoreOutlined, AuditOutlined, BarChartOutlined, BellOutlined, BoxPlotOutlined, CreditCardOutlined, DashboardOutlined, DatabaseOutlined, DownOutlined, FileProtectOutlined, FileTextOutlined, InboxOutlined, LogoutOutlined, MenuFoldOutlined, MenuUnfoldOutlined, RobotOutlined, SearchOutlined, SettingOutlined, TruckOutlined, UserOutlined, WalletOutlined } from '@ant-design/icons'
+import { App as AntApp, Avatar, Badge, Button, Card, Col, ConfigProvider, Dropdown, Form, Input, Layout, Menu, Progress, Row, Statistic, Table, Tag, Tooltip, Typography } from 'antd'
+import { AppstoreOutlined, AuditOutlined, BarChartOutlined, BellOutlined, DashboardOutlined, DatabaseOutlined, DownOutlined, FileTextOutlined, InboxOutlined, LogoutOutlined, MenuFoldOutlined, MenuUnfoldOutlined, RobotOutlined, SearchOutlined, SettingOutlined, TruckOutlined, UserOutlined, WalletOutlined } from '@ant-design/icons'
 import axios from 'axios'
 import type { ColumnsType } from 'antd/es/table'
 import MasterDataPage from './modules/master-data/MasterDataPage'
